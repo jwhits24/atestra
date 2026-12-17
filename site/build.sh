@@ -84,7 +84,12 @@ def get(url):
 data = {"ok": False, "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 try:
     repo = get(api)
-    issues = get(api + "/issues?labels=review&state=all&per_page=100&sort=created&direction=desc")
+    issues = []
+    for page in range(1, 11):  # every review issue, up to 1,000
+        batch = get(api + "/issues?labels=review&state=all&per_page=100&sort=created&direction=desc&page=%d" % page)
+        issues += batch
+        if len(batch) < 100:
+            break
     keep = ("number", "title", "body", "html_url", "created_at", "state", "state_reason", "author_association")
     data.update(ok=True, stars=repo["stargazers_count"], forks=repo["forks_count"],
                 issues=[dict({k: i.get(k) for k in keep}, user={"login": i["user"]["login"]},

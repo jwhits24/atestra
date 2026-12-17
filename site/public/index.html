@@ -189,8 +189,8 @@ Chain: <span style="color: #7fe0c8; font-weight: 500">VALID</span>  ·  allowed 
   <div style="display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 28px">
     <div style="flex: 1 1 200px; background: #f6f7f9; border: 1px solid #e3e6ea; border-radius: 16px; padding: 20px 24px">
       <div style="font-size: 15px; color: #475467">Average rating</div>
-      <div style="font-size: 34px; font-weight: 800; letter-spacing: -0.02em" data-rv-avg>No ratings yet</div>
-      <div style="font-size: 15px; color: #475467" data-rv-count>0 reviews</div>
+      <div style="font-size: 34px; font-weight: 800; letter-spacing: -0.02em" data-rv-avg>&ndash;</div>
+      <div style="font-size: 15px; color: #475467" data-rv-count>Loading&hellip;</div>
     </div>
     <div style="flex: 1 1 200px; background: #f6f7f9; border: 1px solid #e3e6ea; border-radius: 16px; padding: 20px 24px">
       <div style="font-size: 15px; color: #475467">GitHub stars</div>
@@ -203,7 +203,7 @@ Chain: <span style="color: #7fe0c8; font-weight: 500">VALID</span>  ·  allowed 
     </div>
   </div>
   <ul data-rv-list style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px"></ul>
-  <div data-rv-empty style="border: 1px dashed #c4ccd6; border-radius: 16px; padding: 28px 24px; color: #344054">
+  <div data-rv-empty hidden style="border: 1px dashed #c4ccd6; border-radius: 16px; padding: 28px 24px; color: #344054">
     <strong style="display: block; color: #101828; margin-bottom: 4px">No reviews yet</strong>
     Atestra is new, so this list starts empty. If you've used it, you can write the first review. You need a free GitHub account, and it takes about two minutes.
   </div>
@@ -299,6 +299,7 @@ document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener(
     var list=parse(d.issues),ul=q('data-rv-list');ul.textContent='';
     q('data-rv-empty').hidden=list.length>0;
     q('data-rv-count').textContent=list.length+(list.length===1?' review':' reviews');
+    q('data-rv-avg').textContent='No ratings yet';
     if(list.length){var avg=list.reduce(function(a,b){return a+b.rating},0)/list.length;q('data-rv-avg').textContent=avg.toFixed(1)+' out of 5'}
     list.slice(0,6).forEach(function(r){
       var li=el('li','background:#fff;border:1px solid #e3e6ea;border-radius:16px;padding:22px 24px;display:flex;flex-direction:column;gap:10px');
@@ -314,11 +315,19 @@ document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener(
     q('data-rv-note').textContent=note+(live?'Live from GitHub.':'From GitHub as of '+new Date(d.fetched_at).toLocaleDateString('en',{day:'numeric',month:'long',year:'numeric'})+'.');
   }
   function j(u){return fetch(u,{headers:{Accept:'application/vnd.github+json'}}).then(function(r){if(!r.ok)throw r.status;return r.json()})}
-  Promise.all([j(API),j(API+'/issues?labels=review&state=all&per_page=100&sort=created&direction=desc')])
+  // Page through every review issue (up to 1,000) so the count and average cover all of them.
+  function all(page,acc){
+    return j(API+'/issues?labels=review&state=all&per_page=100&sort=created&direction=desc&page='+page).then(function(x){
+      acc=acc.concat(x);return x.length===100&&page<10?all(page+1,acc):acc});
+  }
+  Promise.all([j(API),all(1,[])])
     .then(function(x){render({stars:x[0].stargazers_count,issues:x[1]},true)})
     .catch(function(){
       j('/reviews.json').then(function(d){if(!d.ok)throw 0;render(d,false)})
-        .catch(function(){q('data-rv-note').textContent="Couldn't reach GitHub just now. You can read every review on GitHub."});
+        .catch(function(){
+          q('data-rv-count').textContent='Not available right now';
+          q('data-rv-note').textContent="Couldn't reach GitHub just now, so we can't show reviews here. You can read every review on GitHub.";
+        });
     });
 })();
 </script>
