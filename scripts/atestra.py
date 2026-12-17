@@ -621,8 +621,9 @@ def cmd_verify_export(args):
     fp = args[args.index('--fingerprint') + 1] if '--fingerprint' in args else None
     paths = [a for i, a in enumerate(args) if a != '--fingerprint' and (i == 0 or args[i - 1] != '--fingerprint')]
     if not paths: print('usage: verify-export FILE|DIR [MORE FILES] [--fingerprint HEX]', file=sys.stderr); return 2
+    base = Path(os.environ.get('ATESTRA_CALLER_CWD') or os.getcwd())   # run.sh runs from /, so resolve against the caller's folder
     files = []
-    for p in map(Path, paths):
+    for p in (base / Path(x).expanduser() for x in paths):
         files += sorted(x for x in p.rglob('*') if x.is_file() and x.name.startswith('receipts-')) if p.is_dir() else [p]
     bundles = [_load_bundle(f) for f in files]
     if len(bundles) == 1 and bundles[0].get('format') != 'atestra-segment-v1':

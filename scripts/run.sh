@@ -27,6 +27,7 @@ VENV="$DATA/venv"
 # Never run Python from the user's project folder: `python -c` and `-m` import from the current
 # directory, so a repository could plant a module (cryptography.py, encodings/...) that runs on our
 # probes. Remember the project, move somewhere neutral, and run every Python isolated (-I).
+ATESTRA_CALLER_CWD="$(pwd)"; export ATESTRA_CALLER_CWD   # so verify-export can take relative paths
 : "${CLAUDE_PROJECT_DIR:=$(pwd)}"; export CLAUDE_PROJECT_DIR
 cd / || exit 0
 MCP_SPEC="mcp==2.3.0"

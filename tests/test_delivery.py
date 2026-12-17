@@ -152,6 +152,13 @@ class Backups(Base):
         with contextlib.redirect_stdout(buf):
             rc = A.cmd_verify_export([str(out), '--fingerprint', fp])
         self.assertEqual(rc, 0, buf.getvalue()); self.assertIn('VALID', buf.getvalue())
+        os.environ['ATESTRA_CALLER_CWD'] = str(out.parent)   # relative path, as run.sh passes it after `cd /`
+        with contextlib.redirect_stdout(io.StringIO()) as buf2:
+            self.assertEqual(A.cmd_verify_export([out.name]), 0, buf2.getvalue())
+        del os.environ['ATESTRA_CALLER_CWD']
+        with contextlib.redirect_stdout(io.StringIO()) as buf3:
+            D.cmd_status([])
+        self.assertIn('0 receipts pending', buf3.getvalue()); self.assertIn('no credentials needed', buf3.getvalue())
         files[0].unlink()
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(A.cmd_verify_export([str(out)]), 1)

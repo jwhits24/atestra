@@ -401,12 +401,12 @@ def run_backups(gw, cfg, sec, state, force=False):
     results = []
     backup = cfg.get('backup') or {}
     if not backup.get('enabled') and not force: return results
-    total = len(gw.receipts())
+    rs = gw.receipts(); total = len(rs)
     every = float(backup.get('every_hours', 24)) * 3600
     for dest in backup.get('destinations') or []:
         st = state.setdefault('backup', {}).setdefault(dest['name'], {})
         from_seq = int(st.get('next_seq', 1))
-        if from_seq > total: continue                                  # nothing new
+        if from_seq > total or (not force and not _pending(rs, st)): continue   # nothing new but our own delivery receipts
         if not force and time.time() - st.get('last_attempt', 0) < every: continue
         st['last_attempt'] = int(time.time())
         try:
@@ -426,6 +426,11 @@ def run_backups(gw, cfg, sec, state, force=False):
             record(gw, {'decision': 'BACKUP_FAILED', 'destination': dest['name'], 'destination_type': dest['type'], 'error': err})
             results.append((f"backup {dest['name']}", False, err))
     return results
+
+def _pending(rs, st):
+    """Receipts not yet backed up, not counting the delivery receipts that backups and reports write themselves."""
+    start = int(st.get('next_seq', 1))
+    return sum(1 for r in rs if r['body']['seq'] >= start and r['body']['kind'] != 'delivery')
 
 def _safe_where(where): return re.sub(r'\?.*$', '', where)
 
@@ -456,7 +461,7 @@ def build_report(gw, cfg, state, since):
     backups = []
     for dest in (cfg.get('backup') or {}).get('destinations') or []:
         st = (state.get('backup') or {}).get(dest['name'], {})
-        behind = max(0, len(rs) - int(st.get('next_seq', 1)) + 1)
+        behind = _pending(rs, st)
         backups.append(f"{dest['name']} ({dest['type']}): last success {_fmt(st.get('last_ok'))}, {behind} receipts not yet backed up"
                        + (f"; last error: {st['error']}" if st.get('error') else ''))
     flagged = [b for b in period if b['kind'] == 'decision' and b['decision'] != 'ALLOWED']
@@ -646,7 +651,7 @@ def cmd_status(args):
         return 0
     print(f"Settings from: {cfg.get('source')}  (this machine reports as {label(cfg)})")
     for p in validate_config(cfg, sec): print(f'Config problem: {p}')
-    total = len(A.Gateway(d).receipts())
+    rs = A.Gateway(d).receipts()
     b = cfg.get('backup') or {}
     print(f"Backups: {'on' if b.get('enabled') else 'off'}, every {b.get('every_hours', 24):g} h")
     for dest in b.get('destinations') or []:
@@ -655,9 +660,10 @@ def cmd_status(args):
                  'azure_blob': lambda: f"azure container {dest.get('container_url')}",
                  'folder': lambda: f"folder {dest.get('path')}"}.get(dest['type'], lambda: dest['type'])()
         lock = f", object lock {dest['object_lock_mode']} {dest.get('object_lock_days')} days" if dest.get('object_lock_mode') else ''
-        creds = 'credentials set' if any((sec.get(dest['name']) or {}).values()) or dest['type'] == 'folder' else 'NO CREDENTIALS'
+        creds = ('no credentials needed' if dest['type'] == 'folder' else
+                 'credentials set' if any((sec.get(dest['name']) or {}).values()) else 'NO CREDENTIALS')
         print(f"  {dest['name']}: {where}{lock}; {creds}; last success {_fmt(st.get('last_ok'))}; "
-              f"{max(0, total - int(st.get('next_seq', 1)) + 1)} receipts pending" + (f"; last error: {st['error']}" if st.get('error') else ''))
+              f"{_pending(rs, st)} receipts pending" + (f"; last error: {st['error']}" if st.get('error') else ''))
     rep = state.get('report') or {}
     e, s = cfg.get('email') or {}, cfg.get('slack') or {}
     chans = ([f"email via {e.get('smtp_host')} to {len(_list(e.get('to')))} recipient(s)"] if e.get('enabled') else []) + (['Slack'] if s.get('enabled') else [])
