@@ -23,6 +23,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: MCP gateway end-to-end tests
         run: python -m unittest discover -s server/tests -v
+      - name: Maintenance tooling tests
+        run: python -m unittest discover -s maintenance/tests -v
       - name: Shell syntax
         run: sh -n scripts/run.sh
   validate:

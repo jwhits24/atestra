@@ -1,0 +1,87 @@
+name: Daily maintenance
+# Every day: check the pinned Python packages for security advisories and new releases,
+# check for a new Claude Code release, and run the full test suite against the newest
+# dependency versions (a canary, so breakage shows up before a pin moves).
+# Results go to the run summary and to one tracking issue labelled `maintenance`, which is
+# opened when something needs attention and closed when all is clear again.
+# This workflow never changes code. Fixes arrive as pull requests from the Claude routine
+# in maintenance/DAILY-ROUTINE.md, and a person merges them.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: daily-maintenance
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      status: ${{ steps.check.outputs.status }}
+      action_needed: ${{ steps.check.outputs.action_needed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Check pins, advisories and new releases
+        id: check
+        run: python -I maintenance/check_updates.py --markdown report.md --json report.json --github-output "$GITHUB_OUTPUT"
+      - run: cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maintenance-report
+          path: |
+            report.md
+            report.json
+  canary:
+    # Same tests as CI, but with the newest cryptography and mcp instead of the pins.
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install newest dependencies
+        run: python -m pip install --upgrade cryptography mcp && python -m pip list | grep -Ei '^(cryptography|mcp) '
+      - name: Hook gateway tests
+        run: python -m unittest discover -s tests -v
+      - name: MCP gateway end-to-end tests
+        run: python -m unittest discover -s server/tests -v
+  report:
+    needs: [check, canary]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: "Daily maintenance: action needed"
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: maintenance-report
+        continue-on-error: true
+      - name: Open, update or close the tracking issue
+        run: |
+          [ -f report.md ] || echo "The check job failed before writing a report." > report.md
+          canary="${{ needs.canary.result }}"
+          need="${{ needs.check.outputs.action_needed }}"
+          [ "${{ needs.check.result }}" = "success" ] || need=true
+          { cat report.md; echo; echo "Canary tests against the newest dependencies: **$canary**."; echo; echo "Run: $RUN_URL"; } > body.md
+          gh label create maintenance --color FBCA04 --description "Daily maintenance findings" 2>/dev/null || true
+          num=$(gh issue list --label maintenance --state open --json number,title --jq ".[] | select(.title == env.TITLE) | .number" | head -n1)
+          if [ "$need" = "true" ] || [ "$canary" != "success" ]; then
+            if [ -n "$num" ]; then gh issue comment "$num" --body-file body.md
+            else gh issue create --title "$TITLE" --label maintenance --body-file body.md; fi
+          elif [ -n "$num" ]; then
+            gh issue close "$num" --comment "All clear on $(date -u +%F). $RUN_URL"
+          fi

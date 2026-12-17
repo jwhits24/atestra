@@ -1,3 +1,7 @@
+Atestra 1.2.0 test run 2026-12-17T16:32:03Z, Python 3.13, venv with cryptography 51.0.1 and mcp 2.3.0 (after merging 1.1.0 from main)
+tests/: 103 tests OK (1 skipped); server/tests/: 3 OK; maintenance/tests/: 18 OK; sh -n scripts/run.sh OK; claude 2.1.351 plugin validate: Validation passed
+
+---- previous run (1.1.0) ----
 Atestra 1.1.0 test run 2026-12-17T16:27:37Z, Python 3.13.18, venv with cryptography 51.0.1 and mcp 2.3.0
 test_bad_rule_types_ask_not_crash (test_adversarial.Adv.test_bad_rule_types_ask_not_crash) ... ok
 test_data_dir_tilde_and_home_spellings (test_adversarial.Adv.test_data_dir_tilde_and_home_spellings) ... ok
