@@ -48,6 +48,7 @@ STATE = 'delivery-state.json'
 REQUEST = '.delivery-request'
 SEGMENT_FORMAT = 'atestra-segment-v1'
 TIMEOUT = 30
+FORCE_GAP = 300   # seconds between on-demand sends
 MAX_ERROR = 300
 NAME_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,39}$')
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
@@ -97,6 +98,7 @@ def config_from_options(env):
     cfg = {'source': 'plugin options (set by your organization or in /plugin)', 'machine_label': o.get('machine_label', ''),
            'report_every_hours': _num(o.get('report_every_hours'), 24),
            'include_details': _bool(o.get('include_details', ''), True),
+           'readable': _bool(o.get('readable_copies', ''), True),
            'realtime': {'events': o.get('realtime_events') or 'denied_and_approvals',
                         'email': _bool(o.get('realtime_email', ''), False)}}
     sec = {}
@@ -293,8 +295,8 @@ def sigv4_headers(method, url, body, region, access_key, secret_key, extra=None,
     del headers['host']  # urllib sets Host itself
     return headers
 
-def upload_s3(dest, secret, key, body, now=None):
-    extra = {'content-type': 'application/gzip', 'content-md5': base64.b64encode(hashlib.md5(body).digest()).decode()}
+def upload_s3(dest, secret, key, body, now=None, content_type='application/gzip'):
+    extra = {'content-type': content_type, 'content-md5': base64.b64encode(hashlib.md5(body).digest()).decode()}
     if dest.get('object_lock_mode') and dest.get('object_lock_days'):
         until = datetime.fromtimestamp(time.time() + int(dest['object_lock_days']) * 86400, timezone.utc)
         extra['x-amz-object-lock-mode'] = dest['object_lock_mode']
@@ -305,12 +307,12 @@ def upload_s3(dest, secret, key, body, now=None):
     _http_put(url, body, headers)
     return url
 
-def upload_azure(dest, secret, key, body):
+def upload_azure(dest, secret, key, body, content_type='application/gzip'):
     sas = (secret.get('sas_token') or '').lstrip('?')
     if not sas: raise ValueError('no SAS token in the secrets file')
     base = dest['container_url'].rstrip('/') + '/' + urllib.parse.quote(key, safe='/-_.~')
     _http_put(base + '?' + sas, body, {'x-ms-blob-type': 'BlockBlob', 'x-ms-version': '2021-08-06',
-                                       'Content-Type': 'application/gzip',
+                                       'Content-Type': content_type,
                                        'Content-MD5': base64.b64encode(hashlib.md5(body).digest()).decode()})
     return base
 
@@ -323,13 +325,13 @@ def upload_folder(dest, key, body):
     os.replace(tmp, target)
     return str(target)
 
-def upload(dest, secrets_all, key, body):
+def upload(dest, secrets_all, key, body, content_type='application/gzip'):
     secret = secrets_all.get(dest['name']) or {}
     kind = dest['type']
     if kind == 's3':
         if not secret.get('access_key_id') or not secret.get('secret_access_key'): raise ValueError('no access key in the secrets file')
-        return upload_s3(dest, secret, key, body)
-    if kind == 'azure_blob': return upload_azure(dest, secret, key, body)
+        return upload_s3(dest, secret, key, body, content_type=content_type)
+    if kind == 'azure_blob': return upload_azure(dest, secret, key, body, content_type)
     if kind == 'folder': return upload_folder(dest, key, body)
     raise ValueError(f'unknown destination type {kind}')
 
@@ -340,6 +342,28 @@ def object_key(dest, cfg, seg):
     last = seg['from_seq'] + seg['count'] - 1
     name = f"receipts-{seg['from_seq']:09d}-{last:09d}-{t.strftime('%Y%m%dT%H%M%SZ')}.json.gz"
     return f"{prefix}/{host}/{seg['gateway_key_fingerprint'][:16]}/{t:%Y}/{t:%m}/{name}".lstrip('/')
+
+# ---------------------------------------------------------------- readable copies
+
+def _readable():
+    """Load scripts/readable.py by its exact path (same reason as atestra._delivery)."""
+    if 'readable' in sys.modules: return sys.modules['readable']
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('readable', Path(__file__).resolve().with_name('readable.py'))
+    mod = importlib.util.module_from_spec(spec); sys.modules['readable'] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+def readable_on(cfg): return cfg.get('readable', True) is not False
+
+def _safe_name(cfg): return re.sub(r'[^A-Za-z0-9_.@-]', '-', label(cfg))[:80] or 'machine'
+
+def readable_files(receipts, cfg, *, chain_ok, chain_info, fingerprint, start=None, end=None, backups=(), checkpoint=None, note=''):
+    """(html_bytes, csv_bytes) for a set of receipts: a report page and a spreadsheet of every tool call."""
+    R = _readable(); details = cfg.get('include_details', True)
+    page = R.to_html(receipts, machine=label(cfg), period_start=start, period_end=end, chain_ok=chain_ok, chain_info=chain_info,
+                     fingerprint=fingerprint, backups=backups, checkpoint=checkpoint, source_note=note, details=details)
+    return page.encode(), R.to_csv(R.rows(receipts, details=details)).encode()
 
 # ---------------------------------------------------------------- Slack and email
 
@@ -357,7 +381,10 @@ def send_email(email_cfg, secret, subject, text, attachments=()):
     msg.set_content(text)
     for name, data, mime in attachments:
         maintype, subtype = mime.split('/')
-        msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=name)
+        if maintype == 'text':   # as UTF-8 text, so mail clients show accents and symbols correctly
+            msg.add_attachment(data.decode('utf-8'), subtype=subtype, charset='utf-8', cte='base64', filename=name)
+        else:
+            msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=name)
     host, sec = email_cfg['smtp_host'], email_cfg.get('security', 'starttls')
     port = int(email_cfg.get('port') or (465 if sec == 'ssl' else 587))
     ctx = ssl.create_default_context()
@@ -419,7 +446,24 @@ def run_backups(gw, cfg, sec, state, force=False):
             record(gw, {'decision': 'BACKED_UP', 'destination': dest['name'], 'destination_type': dest['type'], 'object': key,
                         'from_seq': from_seq, 'to_seq': to_seq, 'segment_head_hash': seg['head_hash'],
                         'object_sha256': hashlib.sha256(body).hexdigest()})
-            results.append((f"backup {dest['name']}", True, f'receipts {from_seq}-{to_seq} to {_safe_where(where)}'))
+            msg = f'receipts {from_seq}-{to_seq} to {_safe_where(where)}'
+            if readable_on(cfg):
+                try:
+                    ok, info = verify_segment(seg)
+                    page, sheet = readable_files(seg['receipts'], cfg, chain_ok=ok, chain_info=info, fingerprint=seg['gateway_key_fingerprint'],
+                                                 checkpoint={k: seg[k] for k in SEGMENT_KEYS} | {'checkpoint_signature': seg['checkpoint_signature']},
+                                                 note=f'Readable copy of {key.rsplit("/", 1)[-1]}; that signed file is the record.')
+                    # Beside the segment, named report-* and activity-* so verify-export (which reads receipts-*) skips them.
+                    folder, _, name = key.rpartition('/')
+                    span = name[len('receipts-'):-len('.json.gz')]
+                    pre = folder + '/' if folder else ''
+                    upload(dest, sec, f'{pre}report-{span}.html', page, 'text/html; charset=utf-8')
+                    upload(dest, sec, f'{pre}activity-{span}.csv', sheet, 'text/csv; charset=utf-8')
+                    st.pop('readable_error', None); msg += ', with a readable .html and .csv'
+                except Exception as e:   # the signed segment is the backup; a failed readable copy doesn't undo it
+                    st['readable_error'] = err = _clean_error(e, *_secret_values(sec))
+                    msg += f' (readable copy failed: {err})'
+            results.append((f"backup {dest['name']}", True, msg))
         except Exception as e:
             err = _clean_error(e, *_secret_values(sec))
             st.update({'error': err, 'last_error_at': int(time.time())})
@@ -485,6 +529,25 @@ def build_report(gw, cfg, state, since):
     if backups: slack += ['Backups: ' + '; '.join(backups)]
     return subject, '\n'.join(lines) + '\n', '\n'.join(slack), signed, ok
 
+def report_attachments(gw, cfg, state, since, signed):
+    """The daily email's readable report page and CSV for the period since `since`."""
+    rs = gw.receipts(); pub = A.public_pem(gw.key.public_key())
+    ok, info = A.verify_chain(rs, pub)
+    period = [r for r in rs if r['body'].get('timestamp', 0) >= since]
+    backups = []
+    for dest in (cfg.get('backup') or {}).get('destinations') or []:
+        st = (state.get('backup') or {}).get(dest['name'], {})
+        last = st.get('next_seq', 1) - 1
+        backups.append({'name': f"{dest['name']} ({dest['type']})", 'when': _fmt(st.get('last_ok')),
+                        'range': f'1 to {last}' if last > 0 else 'none yet',
+                        'status': f"Failed: {st['error']}" if st.get('error') else f'{_pending(rs, st)} new receipts waiting'})
+    now = gw.clock()
+    page, sheet = readable_files(period, cfg, chain_ok=ok, chain_info=info, fingerprint=A.fingerprint(pub), start=since, end=now,
+                                 backups=backups, checkpoint=signed, note='Attached to the Atestra report email.')
+    day = datetime.fromtimestamp(now, timezone.utc).strftime('%Y-%m-%d')
+    return [(f'atestra-report-{_safe_name(cfg)}-{day}.html', page, 'text/html'),
+            (f'atestra-activity-{_safe_name(cfg)}-{day}.csv', sheet, 'text/csv')]
+
 def run_report(gw, cfg, sec, state, force=False):
     email, slack = cfg.get('email') or {}, cfg.get('slack') or {}
     channels = [c for c, on in (('email', email.get('enabled')), ('slack', slack.get('enabled'))) if on]
@@ -505,11 +568,15 @@ def run_report(gw, cfg, sec, state, force=False):
         try:
             if ch == 'email':
                 atts = [('atestra-checkpoint.json', json.dumps(signed, indent=1).encode(), 'application/json')]
+                if readable_on(cfg):
+                    try: atts = report_attachments(gw, cfg, state, since, signed) + atts
+                    except Exception as e: text += f'\n(The readable report could not be built: {_clean_error(e)})\n'
+                seg = None
                 if email.get('attach_segment'):
                     seg = make_segment(gw, max(1, int(st.get('next_seq', 1))))
                     atts.append(('atestra-receipts.json.gz', gzip.compress(json.dumps(seg).encode(), mtime=0), 'application/gzip'))
-                    st['next_seq'] = seg['from_seq'] + seg['count']
                 send_email(email, sec.get('email') or {}, subject, text, atts)
+                if seg: st['next_seq'] = seg['from_seq'] + seg['count']   # only once the mail with them went out
                 what = f"report emailed to {len(_list(email['to']))} recipient(s)"
             else:
                 post_slack(sec, slack_text)
@@ -590,6 +657,12 @@ def deliver(d, force_backup=False, force_report=False, env=None):
         if not got:
             marker.touch(); return [('lock', True, 'another delivery is running; it will pick this up')]
         gw = A.Gateway(d); state = load_state(d); out = []
+        if force_backup or force_report:   # an on-demand send at most every few minutes, so repeated requests can't flood anyone
+            if time.time() - state.get('last_forced', 0) < FORCE_GAP:
+                force_backup = force_report = False
+                out.append(('request', True, f'a send was requested less than {FORCE_GAP // 60} minutes ago; following the normal schedule'))
+            else:
+                state['last_forced'] = int(time.time())
         try:
             try: req.unlink()
             except FileNotFoundError: pass

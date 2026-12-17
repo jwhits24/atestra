@@ -213,7 +213,7 @@ _KEY_FILE = re.compile(r'(?i)\.(?:pem|key)\b|/(?:pki|agents)(?:/|"|$)|delivery-s
 # Where Claude Code keeps plugin secrets (Atestra's report and backup credentials among them) and its own tokens.
 _CRED_STORE = re.compile(r'(?i)\.claude/\.credentials\.json|\bsecurity\s+(?:find-(?:generic|internet)-password|dump-keychain|export)\b')
 # An admin may put Atestra's report credentials in managed settings.
-_MANAGED = re.compile(r'(?i)managed-settings(?:\.d)?\b')
+_MANAGED = re.compile(r'(?i)managed-settings(?:\.d)?\b|application\s+support/claudecode\b|/etc/claude-code\b|\\program files\\claudecode\b')
 
 def protected_spellings(d):
     """Ways a command can name the data folder (and the installed plugin): absolute, ~, $HOME, relative to home."""
@@ -229,11 +229,11 @@ def protected_spellings(d):
                     out |= {rel, '~/' + rel, '$HOME/' + rel, '${HOME}/' + rel}
     return {o.lower() for o in out if len(o) > 3}
 
-_SAFE_CLI = re.compile(r'^[ \t]*(?:sh|bash)[ \t]+"?([^"\s;&|`$()<>*?]+)/scripts/run\.sh"?[ \t]+(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status|delivery-request)'
+_SAFE_CLI = re.compile(r'^[ \t]*(?:sh|bash)[ \t]+"?([^"\s;&|`$()<>*?]+)/scripts/run\.sh"?[ \t]+(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status)'
                        r'((?:[ \t]+(?:"[^"\r\n;&|`$()<>*?]*"|[^\s"\'\\;&|`$()<>*?]+))*)[ \t]*$')
 
 # Sends the log to destinations the user configured. Allowed to name Atestra's folders, but a person approves it.
-_SEND_CLI = re.compile(_SAFE_CLI.pattern.replace('(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status|delivery-request)', 'delivery-now'))
+_SEND_CLI = re.compile(_SAFE_CLI.pattern.replace('(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status)', '(?:delivery-now|delivery-request)'))
 
 def is_read_only_cli(cmd, pattern=_SAFE_CLI):
     """Atestra's own read-only commands (what the /atestra skills run) may name its folders."""
@@ -304,6 +304,54 @@ def _glob_names(command, targets, cwd=None):
                 if re.search(r'[*?\[]', psegs[n - 1]) and _DESTRUCTIVE.search(text): verdict = 'ask'
     return verdict
 
+# Files that hold credentials Atestra's delivery uses. Claude's tools must not read them by any route: a literal
+# path, a bare file name after `cd`, a shell wildcard, or a recursive search of a folder above them.
+_CRED_NAME = re.compile(r'(?i)(?<![\w-])\.credentials\.json\b')
+_RECURSIVE = re.compile(r'(?i)\b(?:grep|egrep|fgrep)\b[^;&|\n]*\s-(?:\w*[rR]\w*|-recursive|-dereference-recursive)\b'
+                        r'|\b(?:rg|ag|ack|ripgrep)\b|\bfind\b[^;&|\n]*-(?:exec|execdir|ok|print0|fprint)\b|\bfind\b[^;&|\n]*\|\s*xargs\b'
+                        r'|\b(?:tar|zip|7z|rsync|scp)\b|\bcp\s+-\w*[rRa]|\bcat\b[^;&|\n]*\*\*')
+_MANAGED_PATHS = ['/library/application support/claudecode/managed-settings.json', '/library/application support/claudecode/managed-settings.d',
+                  '/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-settings.d']
+
+def secret_targets(d):
+    """(lower-case absolute path, verdict, reason) for each credential file to keep Claude's tools away from."""
+    out = [(str(d / 'delivery-secrets.json').lower(), 'deny', "touches Atestra's backup and report credentials")]
+    for c in {os.environ.get('CLAUDE_CONFIG_DIR') or '', str(Path.home() / '.claude')}:
+        if c: out.append((str(Path(c).expanduser() / '.credentials.json').lower(), 'deny',
+                          "reads Claude Code's credential store, which holds plugin secrets such as Atestra's report credentials"))
+    if any(k.startswith('CLAUDE_PLUGIN_OPTION_') for k in os.environ):
+        out += [(m, 'ask', "reads or changes managed settings, which may hold Atestra's report credentials") for m in _MANAGED_PATHS]
+    return out
+
+def _expand(tok, cwd):
+    homes = [str(Path.home())]
+    for h in ('${home}', '$home', '~'):
+        if tok.lower() == h or tok.lower().startswith(h + '/'): return os.path.normpath(homes[0] + tok[len(h):]).lower()
+    if tok.startswith('/'): return os.path.normpath(tok).lower()
+    return os.path.normpath(os.path.join(cwd, tok)).lower() if cwd else None
+
+def _covers(scope, target):
+    """True if a recursive read of `scope` reaches `target` (scope is the target or a folder above it)."""
+    return bool(scope) and (target == scope or target.startswith(scope.rstrip('/') + '/'))
+
+def _search_scopes(tool, args, cwd):
+    """Folders a tool call reads recursively: the Grep tool's path (or the working folder), or the folders a
+    recursive shell command (grep -r, rg, find -exec, tar, cp -r, ...) is pointed at, followed through `cd`."""
+    if tool == 'Grep':
+        p = args.get('path')
+        return {_expand(p, cwd) if isinstance(p, str) and p else (os.path.normpath(cwd).lower() if cwd else None)} - {None}
+    cmd = args.get('command')
+    if tool != 'Bash' or not isinstance(cmd, str) or not _RECURSIVE.search(cmd): return set()
+    scopes, cur = set(), cwd
+    toks = [t for t in re.split(r'[\s;&|<>()`]+', re.sub(r'[\'"]', '', cmd)) if t]
+    for i, t in enumerate(toks[:4096]):
+        if t == 'cd' and i + 1 < len(toks):
+            cur = _expand(toks[i + 1], cur) or cur
+        elif re.match(r'^(?:/|~|\$\{?home\}?|\.\.?(?:/|$))', t, re.I):
+            scopes.add(_expand(t, cur))
+    if cur: scopes.add(os.path.normpath(cur).lower())   # a search with no folder named reads the current one
+    return scopes - {None}
+
 def guard(tool, args, d, cwd=None):
     deny, ask = [], []
     if tool == 'Bash' and is_read_only_cli(args.get('command')):
@@ -326,12 +374,22 @@ def guard(tool, args, d, cwd=None):
     # Only where a tool reads or runs something: a file path, a search path or a shell command (not text being written).
     where = ' '.join(v for v in (args.get('file_path'), args.get('path'), args.get('command')) if isinstance(v, str))
     where_flat = re.sub(r'[\'"\\]', '', where)
+    targets = secret_targets(d)
     if 'delivery-secrets' in where_flat.lower():   # any spelling of the path: relative, ~, $HOME, split by quotes
         deny.append("touches Atestra's backup and report credentials")
-    if _CRED_STORE.search(where) or _CRED_STORE.search(where_flat):
+    if _CRED_STORE.search(where) or _CRED_STORE.search(where_flat) or _CRED_NAME.search(where_flat):
         deny.append("reads Claude Code's credential store, which holds plugin secrets such as Atestra's report credentials")
     if _MANAGED.search(where_flat) and any(k.startswith('CLAUDE_PLUGIN_OPTION_') for k in os.environ):
         ask.append("reads or changes managed settings, which may hold Atestra's report credentials")
+    if tool == 'Bash' and isinstance(args.get('command'), str):
+        for target, verdict, reason in targets:   # a wildcard that could expand to one of them
+            if _glob_names(args['command'], {target}, cwd) == 'deny' and reason not in deny + ask:
+                (deny if verdict == 'deny' else ask).append(reason)
+    scopes = _search_scopes(tool, args, cwd)
+    if scopes:
+        guarded = [t for t, _, _ in targets] + [str(d).lower()]
+        if any(_covers(sc, t) for sc in scopes for t in guarded):
+            ask.append("a recursive search or copy here would also read Atestra's data or credential files")
     if tool in READ_ONLY_TOOLS:
         if names_us and _KEY_FILE.search(blob):
             deny.append("reads Atestra's private keys")
