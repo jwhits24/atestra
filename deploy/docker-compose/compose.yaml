@@ -1,0 +1,70 @@
+# Atestra console on one server or VM, behind oauth2-proxy and your identity provider.
+#   cp .env.example .env   # fill it in
+#   docker compose up -d --build
+# Then open http://localhost:4180 (put TLS in front of port 4180 before using it over a network).
+name: atestra-console
+
+services:
+  signin:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    restart: unless-stopped
+    ports: ["${LISTEN:-127.0.0.1:4180}:4180"]
+    environment:
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:?set OIDC_ISSUER_URL in .env}
+      OAUTH2_PROXY_CLIENT_ID: ${OIDC_CLIENT_ID:?set OIDC_CLIENT_ID in .env}
+      OAUTH2_PROXY_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?set OIDC_CLIENT_SECRET in .env}
+      OAUTH2_PROXY_REDIRECT_URL: ${PUBLIC_URL:-http://localhost:4180}/oauth2/callback
+      OAUTH2_PROXY_COOKIE_SECRET: ${COOKIE_SECRET:?set COOKIE_SECRET in .env}
+      OAUTH2_PROXY_COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_COOKIE_EXPIRE: 8h
+      OAUTH2_PROXY_EMAIL_DOMAINS: "*"            # who gets in at all is decided by the console's admin and auditor lists
+      OAUTH2_PROXY_UPSTREAMS: http://console:8080
+      OAUTH2_PROXY_PASS_USER_HEADERS: "true"     # sets X-Forwarded-Email from the verified sign-in, replacing anything the browser sent
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      OAUTH2_PROXY_REVERSE_PROXY: "false"
+    depends_on: [console]
+    networks: [edge, internal]
+
+  console:
+    build: { context: ../.., dockerfile: console/Dockerfile }
+    image: atestra-console:local
+    restart: unless-stopped
+    # No ports: only the sign-in proxy can reach the console, which is what makes trusting its header safe.
+    environment:
+      ATESTRA_AUTH: proxy
+      ATESTRA_ADMINS: ${ATESTRA_ADMINS:?set ATESTRA_ADMINS in .env}
+      ATESTRA_AUDITORS: ${ATESTRA_AUDITORS:-}
+      ATESTRA_SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      ATESTRA_STORAGE: ${ATESTRA_STORAGE:-folder}
+      ATESTRA_STORAGE_PATH: /data
+      ATESTRA_BUCKET: ${ATESTRA_BUCKET:-}
+      ATESTRA_S3_REGION: ${ATESTRA_S3_REGION:-}
+      ATESTRA_S3_ENDPOINT: ${ATESTRA_S3_ENDPOINT:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      # The console's own records (signed policies, key approvals, activity) live apart from the backups,
+      # so nothing that can write backups can write them.
+      ATESTRA_CONSOLE_STORAGE: folder
+      ATESTRA_CONSOLE_STORAGE_PATH: /records
+      ATESTRA_SIGNER: file
+      ATESTRA_SIGNING_KEY_FILE: /keys/policy-signing-key.pem
+    volumes:
+      - ${BACKUP_FOLDER:-./data}:/data
+      - records:/records
+      - keys:/keys
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+
+networks:
+  edge: {}
+  internal: { internal: true }
+
+volumes:
+  records: {}
+  keys: {}

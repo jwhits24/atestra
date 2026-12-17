@@ -1,0 +1,7 @@
+# Storage and key services. Only the one your deployment uses is imported at run time.
+boto3==1.45.2
+google-cloud-storage==3.18.2
+google-cloud-kms==3.19.0
+azure-identity==1.27.1
+azure-storage-blob==12.31.1
+azure-keyvault-keys==4.12.0

@@ -1,0 +1,592 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.50.24.23643",
+      "templateHash": "13387669145516580001"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Region for every resource."
+      }
+    },
+    "prefix": {
+      "type": "string",
+      "defaultValue": "atestra",
+      "maxLength": 10,
+      "metadata": {
+        "description": "Short prefix for resource names (letters and digits)."
+      }
+    },
+    "admins": {
+      "type": "string",
+      "metadata": {
+        "description": "Emails (or @domain) that may publish policy and approve keys, comma-separated."
+      }
+    },
+    "auditors": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Emails (or @domain) with read-only access and evidence export, comma-separated."
+      }
+    },
+    "entraClientId": {
+      "type": "string",
+      "metadata": {
+        "description": "Application (client) ID of the Entra app registration used for sign-in (see the README)."
+      }
+    },
+    "entraClientSecret": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Client secret of that app registration."
+      }
+    },
+    "entraTenantId": {
+      "type": "string",
+      "defaultValue": "[tenant().tenantId]",
+      "metadata": {
+        "description": "Entra tenant for sign-in."
+      }
+    },
+    "retentionDays": {
+      "type": "int",
+      "defaultValue": 190,
+      "minValue": 183,
+      "metadata": {
+        "description": "Days every backup is write-once. At least six months."
+      }
+    },
+    "image": {
+      "type": "string",
+      "defaultValue": "ghcr.io/jwhits24/atestra-console:0.1.0",
+      "metadata": {
+        "description": "Console container image."
+      }
+    },
+    "vnetAddressPrefix": {
+      "type": "string",
+      "defaultValue": "10.42.0.0/16",
+      "metadata": {
+        "description": "Address space for the new virtual network that holds the console."
+      }
+    },
+    "sessionSecret": {
+      "type": "securestring",
+      "defaultValue": "[newGuid()]",
+      "metadata": {
+        "description": "Form-protection secret; generated for you."
+      }
+    }
+  },
+  "variables": {
+    "suffix": "[uniqueString(resourceGroup().id)]",
+    "backupsContainerName": "backups",
+    "consoleContainerName": "console",
+    "blobs": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}-vnet', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "[parameters('vnetAddressPrefix')]"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "console",
+            "properties": {
+              "addressPrefix": "[cidrSubnet(parameters('vnetAddressPrefix'), 23, 0)]",
+              "delegations": [
+                {
+                  "name": "apps",
+                  "properties": {
+                    "serviceName": "Microsoft.App/environments"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('{0}-console', parameters('prefix'))]",
+      "location": "[parameters('location')]"
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-05-01",
+      "name": "[take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard_ZRS"
+      },
+      "kind": "StorageV2",
+      "properties": {
+        "minimumTlsVersion": "TLS1_2",
+        "supportsHttpsTrafficOnly": true,
+        "allowBlobPublicAccess": false,
+        "allowSharedKeyAccess": true
+      }
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default')]",
+      "properties": {
+        "deleteRetentionPolicy": {
+          "enabled": true,
+          "days": 30
+        },
+        "containerDeleteRetentionPolicy": {
+          "enabled": true,
+          "days": 30
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'))]",
+      "properties": {
+        "publicAccess": "None"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}/{3}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'), 'default')]",
+      "properties": {
+        "immutabilityPeriodSinceCreationInDays": "[parameters('retentionDays')]",
+        "allowProtectedAppendWrites": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'))]",
+      "properties": {
+        "publicAccess": "None"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}/{3}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'), 'default')]",
+      "properties": {
+        "immutabilityPeriodSinceCreationInDays": "[parameters('retentionDays')]",
+        "allowProtectedAppendWrites": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-reader')]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), '2023-01-31').principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'))]",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-contributor-no-delete')]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')]",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), '2023-01-31').principalId]",
+        "principalType": "ServicePrincipal",
+        "conditionVersion": "2.0",
+        "condition": "[format('(!(ActionMatches{{''{0}/delete''}}))', variables('blobs'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix')))]",
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2023-07-01",
+      "name": "[take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24)]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "tenantId": "[tenant().tenantId]",
+        "sku": {
+          "family": "A",
+          "name": "standard"
+        },
+        "enableRbacAuthorization": true,
+        "enableSoftDelete": true,
+        "softDeleteRetentionInDays": 90,
+        "enablePurgeProtection": true
+      }
+    },
+    {
+      "type": "Microsoft.KeyVault/vaults/keys",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}/{1}', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing')]",
+      "properties": {
+        "kty": "EC",
+        "curveName": "P-256",
+        "keyOps": [
+          "sign",
+          "verify"
+        ],
+        "attributes": {
+          "exportable": false
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.KeyVault/vaults', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing')]",
+      "name": "[guid(resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing'), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'crypto-user')]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '12338af0-0e69-4776-bea7-57ae8d297424')]",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), '2023-01-31').principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix')))]",
+        "[resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing')]"
+      ]
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}-logs', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "sku": {
+          "name": "PerGB2018"
+        },
+        "retentionInDays": 90
+      }
+    },
+    {
+      "type": "Microsoft.App/managedEnvironments",
+      "apiVersion": "2024-03-01",
+      "name": "[format('{0}-env', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "vnetConfiguration": {
+          "internal": true,
+          "infrastructureSubnetId": "[reference(resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix'))), '2024-05-01').subnets[0].id]"
+        },
+        "workloadProfiles": [
+          {
+            "name": "Consumption",
+            "workloadProfileType": "Consumption"
+          }
+        ],
+        "appLogsConfiguration": {
+          "destination": "log-analytics",
+          "logAnalyticsConfiguration": {
+            "customerId": "[reference(resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-logs', parameters('prefix'))), '2023-09-01').customerId]",
+            "sharedKey": "[listKeys(resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-logs', parameters('prefix'))), '2023-09-01').primarySharedKey]"
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-logs', parameters('prefix')))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.App/containerApps",
+      "apiVersion": "2024-03-01",
+      "name": "[format('{0}-console', parameters('prefix'))]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))))]": {}
+        }
+      },
+      "properties": {
+        "managedEnvironmentId": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('prefix')))]",
+        "workloadProfileName": "Consumption",
+        "configuration": {
+          "ingress": {
+            "external": true,
+            "targetPort": 8080,
+            "allowInsecure": false
+          },
+          "secrets": [
+            {
+              "name": "entra-client-secret",
+              "value": "[parameters('entraClientSecret')]"
+            },
+            {
+              "name": "session-secret",
+              "value": "[parameters('sessionSecret')]"
+            }
+          ]
+        },
+        "template": {
+          "containers": [
+            {
+              "name": "console",
+              "image": "[parameters('image')]",
+              "resources": {
+                "cpu": "[json('0.5')]",
+                "memory": "1Gi"
+              },
+              "env": [
+                {
+                  "name": "ATESTRA_AUTH",
+                  "value": "easyauth"
+                },
+                {
+                  "name": "ATESTRA_ADMINS",
+                  "value": "[parameters('admins')]"
+                },
+                {
+                  "name": "ATESTRA_AUDITORS",
+                  "value": "[parameters('auditors')]"
+                },
+                {
+                  "name": "ATESTRA_STORAGE",
+                  "value": "azure_blob"
+                },
+                {
+                  "name": "ATESTRA_AZURE_CONTAINER_URL",
+                  "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)), '2023-05-01').primaryEndpoints.blob, variables('backupsContainerName'))]"
+                },
+                {
+                  "name": "ATESTRA_CONSOLE_STORAGE",
+                  "value": "azure_blob"
+                },
+                {
+                  "name": "ATESTRA_CONSOLE_AZURE_CONTAINER_URL",
+                  "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)), '2023-05-01').primaryEndpoints.blob, variables('consoleContainerName'))]"
+                },
+                {
+                  "name": "ATESTRA_SIGNER",
+                  "value": "azure_keyvault"
+                },
+                {
+                  "name": "ATESTRA_KMS_KEY_ID",
+                  "value": "[reference(resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing'), '2023-07-01').keyUriWithVersion]"
+                },
+                {
+                  "name": "AZURE_CLIENT_ID",
+                  "value": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), '2023-01-31').clientId]"
+                },
+                {
+                  "name": "ATESTRA_SESSION_SECRET",
+                  "secretRef": "session-secret"
+                }
+              ],
+              "probes": [
+                {
+                  "type": "Liveness",
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": 8080
+                  }
+                }
+              ]
+            }
+          ],
+          "scale": {
+            "minReplicas": 1,
+            "maxReplicas": 2
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix')))]",
+        "[extensionResourceId(resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing'), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing'), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'crypto-user'))]",
+        "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-reader'))]",
+        "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-contributor-no-delete'))]",
+        "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('prefix')))]",
+        "[resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing')]",
+        "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24))]"
+      ]
+    },
+    {
+      "type": "Microsoft.App/containerApps/authConfigs",
+      "apiVersion": "2024-03-01",
+      "name": "[format('{0}/{1}', format('{0}-console', parameters('prefix')), 'current')]",
+      "properties": {
+        "platform": {
+          "enabled": true
+        },
+        "globalValidation": {
+          "unauthenticatedClientAction": "RedirectToLoginPage",
+          "redirectToProvider": "azureactivedirectory",
+          "excludedPaths": [
+            "/healthz"
+          ]
+        },
+        "identityProviders": {
+          "azureActiveDirectory": {
+            "enabled": true,
+            "registration": {
+              "clientId": "[parameters('entraClientId')]",
+              "clientSecretSettingName": "entra-client-secret",
+              "openIdIssuer": "[format('{0}{1}/v2.0', environment().authentication.loginEndpoint, parameters('entraTenantId'))]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.App/containerApps', format('{0}-console', parameters('prefix')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "console-dns",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "zoneName": {
+            "value": "[reference(resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('prefix'))), '2024-03-01').defaultDomain]"
+          },
+          "staticIp": {
+            "value": "[reference(resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('prefix'))), '2024-03-01').staticIp]"
+          },
+          "vnetId": {
+            "value": "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix')))]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.50.24.23643",
+              "templateHash": "6323171574928549502"
+            }
+          },
+          "parameters": {
+            "zoneName": {
+              "type": "string"
+            },
+            "staticIp": {
+              "type": "string"
+            },
+            "vnetId": {
+              "type": "string"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2024-06-01",
+              "name": "[parameters('zoneName')]",
+              "location": "global"
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2024-06-01",
+              "name": "[format('{0}/{1}', parameters('zoneName'), 'console-vnet')]",
+              "location": "global",
+              "properties": {
+                "virtualNetwork": {
+                  "id": "[parameters('vnetId')]"
+                },
+                "registrationEnabled": false
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', parameters('zoneName'))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/A",
+              "apiVersion": "2024-06-01",
+              "name": "[format('{0}/{1}', parameters('zoneName'), '*')]",
+              "properties": {
+                "ttl": 300,
+                "aRecords": [
+                  {
+                    "ipv4Address": "[parameters('staticIp')]"
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', parameters('zoneName'))]"
+              ]
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('prefix')))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "consoleUrl": {
+      "type": "string",
+      "value": "[format('https://{0}', reference(resourceId('Microsoft.App/containerApps', format('{0}-console', parameters('prefix'))), '2024-03-01').configuration.ingress.fqdn)]"
+    },
+    "signInRedirectUri": {
+      "type": "string",
+      "value": "[format('https://{0}/.auth/login/aad/callback', reference(resourceId('Microsoft.App/containerApps', format('{0}-console', parameters('prefix'))), '2024-03-01').configuration.ingress.fqdn)]"
+    },
+    "backupTarget": {
+      "type": "string",
+      "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)), '2023-05-01').primaryEndpoints.blob, variables('backupsContainerName'))]"
+    },
+    "storageAccount": {
+      "type": "string",
+      "value": "[take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)]"
+    },
+    "policySigningKey": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing'), '2023-07-01').keyUriWithVersion]"
+    },
+    "vnetId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-vnet', parameters('prefix')))]"
+    }
+  }
+}

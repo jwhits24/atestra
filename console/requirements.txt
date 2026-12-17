@@ -1,0 +1,3 @@
+# Core: the web app, verification and the local trial signer
+cryptography==51.0.1
+waitress==3.0.2

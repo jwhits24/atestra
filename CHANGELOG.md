@@ -25,6 +25,14 @@ Fixes for Vercel's scans of 1.0.0. Ten new tests, each failing before its fix, i
 
 ### Log delivery
 
+### Admin console 0.1.0
+
+- New self-hosted admin console (`console/`): reads machines' signed backups from your own S3, Cloud Storage, Azure Blob or folder; verifies each machine's chain end to end; flags broken, restarted (new key) and stale machines; audit log with CSV export; signs organisation policy with AWS KMS, Cloud KMS or Key Vault and keeps every version; emergency stop; evidence pack with a control index; admin activity log; admin and auditor roles. Server-rendered pages with no scripts and a strict Content-Security-Policy. Console records are signed with the policy key and kept apart from machine backups. 33 tests.
+- Deploy templates (`deploy/`): AWS CloudFormation (Fargate, internal ALB with OIDC, S3 Object Lock, KMS), Azure Bicep (internal Container Apps with Entra ID, immutable Blob, Key Vault), Google Cloud Terraform (Cloud Run with IAP, retention-locked bucket, Cloud KMS), and Docker Compose with oauth2-proxy.
+- `Console` workflow: tests, template validation, and a multi-arch image published to ghcr.io on `console-v*` tags.
+
+### Log delivery
+
 Log delivery: cloud backups, daily reports and a real-time action log, configurable for a whole organization.
 
 - Backups of the receipt log to S3-compatible storage (AWS, Google Cloud Storage, R2, B2, Wasabi, MinIO), Azure Blob Storage or any folder. Each upload is a signed `atestra-segment-v1` that links to the previous one; `verify-export` now takes a folder of segments and fails on a missing, reordered or edited file. Optional S3 Object Lock retention. SigV4 signing uses only the standard library and is checked against botocore in the tests.

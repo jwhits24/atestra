@@ -99,6 +99,9 @@ For hundreds of people, don't set permissions by hand: [org mapping](docs/ORG-MA
 
 To add daily reports, the real-time log and backups for every employee in the same file, see [admin/REPORTING.md](admin/REPORTING.md).
 
+## Admin console
+
+For organisations: a self-hosted [console](console/README.md) that each company runs in its own AWS, Azure or Google Cloud account, behind its own sign-in (Okta, Entra ID or Google, with MFA). It reads the signed backups machines upload to your bucket, flags machines whose history is broken, restarted or stale, shows the audit log, signs organisation policy with a key in your cloud's key service, and exports an evidence pack an auditor can check offline. Templates for each cloud and for a single server are in [deploy/](deploy/README.md). Nobody else hosts your data; the only shared console is a read-only demo with sample data.
 ## Updates and patching
 
 Atestra is patched on a daily cycle:
@@ -119,7 +122,7 @@ Atestra is an open research project, not a product. Where it's headed, roughly i
 1. **Isolation.** Run the hook gateway as its own process (as the MCP gateway already does) under a separate OS user, so Claude's shell can't reach its keys.
 2. **Hardware-held keys.** Validate TPM-backed signing on real Linux hardware, with proper key certification. Until that's tested, nothing here claims hardware assurance.
 3. **More agents.** The same gateway in front of other agents and real MCP servers, not just Claude Code.
-4. **Human approvals and an audit console** for enrolment, revocation and evidence export, with policy signed by an admin key off the machine so a local session can't loosen it. An optional in-app status band (a Claude Code mod) that shows on/off, this session's counts and chain state, fed by `run.sh status-json`.
+4. **Human approvals and enforced policy signatures.** The [admin console](console/README.md) now signs policy with an off-machine key and exports evidence; next, the plugin checks that signature itself, and per-machine revocation. An optional in-app status band (a Claude Code mod) that shows on/off, this session's counts and chain state, fed by `run.sh status-json`.
 5. **Independent adversarial review.**
 
 Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
