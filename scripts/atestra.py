@@ -208,7 +208,12 @@ READ_ONLY_TOOLS = {'Read', 'Glob', 'LS', 'NotebookRead'}
 _CONFIG_PATH = re.compile(r'(?i)(?:^|/)(?:\.claude/settings(?:\.local)?\.json|\.claude\.json|\.claude/atestra\.json|managed-settings\.json|atestra/policy\.json)$')
 _CONFIG_SHELL = re.compile(r'(?i)(disableAllHooks|enabledPlugins|allowManagedHooksOnly|\.claude/settings[\w.-]*\.json|\.claude\.json\b'
                            r'|\.claude/atestra\.json|application support/atestra|/etc/atestra\b|ATESTRA_ORG_POLICY|\bclaude\s+plugins?\s+(?:disable|uninstall|remove|rm|marketplace\s+remove)\b|\.claude/plugins\b)')
-_KEY_FILE = re.compile(r'(?i)\.(?:pem|key)\b|/(?:pki|agents)(?:/|"|$)')
+_KEY_FILE = re.compile(r'(?i)\.(?:pem|key)\b|/(?:pki|agents)(?:/|"|$)|delivery-secrets')
+
+# Where Claude Code keeps plugin secrets (Atestra's report and backup credentials among them) and its own tokens.
+_CRED_STORE = re.compile(r'(?i)\.claude/\.credentials\.json|\bsecurity\s+(?:find-(?:generic|internet)-password|dump-keychain|export)\b')
+# An admin may put Atestra's report credentials in managed settings.
+_MANAGED = re.compile(r'(?i)managed-settings(?:\.d)?\b')
 
 def protected_spellings(d):
     """Ways a command can name the data folder (and the installed plugin): absolute, ~, $HOME, relative to home."""
@@ -224,13 +229,16 @@ def protected_spellings(d):
                     out |= {rel, '~/' + rel, '$HOME/' + rel, '${HOME}/' + rel}
     return {o.lower() for o in out if len(o) > 3}
 
-_SAFE_CLI = re.compile(r'^[ \t]*(?:sh|bash)[ \t]+"?([^"\s;&|`$()<>*?]+)/scripts/run\.sh"?[ \t]+(?:audit|verify|export|verify-export|policy|status|status-json)'
+_SAFE_CLI = re.compile(r'^[ \t]*(?:sh|bash)[ \t]+"?([^"\s;&|`$()<>*?]+)/scripts/run\.sh"?[ \t]+(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status|delivery-request)'
                        r'((?:[ \t]+(?:"[^"\r\n;&|`$()<>*?]*"|[^\s"\'\\;&|`$()<>*?]+))*)[ \t]*$')
 
-def is_read_only_cli(cmd):
+# Sends the log to destinations the user configured. Allowed to name Atestra's folders, but a person approves it.
+_SEND_CLI = re.compile(_SAFE_CLI.pattern.replace('(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status|delivery-request)', 'delivery-now'))
+
+def is_read_only_cli(cmd, pattern=_SAFE_CLI):
     """Atestra's own read-only commands (what the /atestra skills run) may name its folders."""
     if not isinstance(cmd, str) or '\n' in cmd or '\r' in cmd: return False
-    m = _SAFE_CLI.match(cmd)
+    m = pattern.match(cmd)
     if not m: return False
     root = os.environ.get('CLAUDE_PLUGIN_ROOT')
     if not root or os.path.realpath(os.path.expanduser(m.group(1))) != os.path.realpath(root): return False
@@ -300,6 +308,8 @@ def guard(tool, args, d, cwd=None):
     deny, ask = [], []
     if tool == 'Bash' and is_read_only_cli(args.get('command')):
         return deny, ask
+    if tool == 'Bash' and is_read_only_cli(args.get('command'), _SEND_CLI):
+        return deny, ['sends the receipt log to your configured backup and email destinations']
     blob = json.dumps(args, ensure_ascii=False).lower().replace('\\\\', '\\').replace('\\/', '/')
     # Shell quoting can split a path ('.ate''stra'), so also look at the text with quotes and backslashes removed.
     flat = re.sub(r'[\'"\\]', '', blob)
@@ -313,6 +323,15 @@ def guard(tool, args, d, cwd=None):
     if base.startswith(('atestra', '.atestra')) and re.search(r'(?<![\w.-])' + re.escape(base) + r'(?![\w-])', blob):
         names_us = True
     plugin_data = 'plugins/data' in flat
+    # Only where a tool reads or runs something: a file path, a search path or a shell command (not text being written).
+    where = ' '.join(v for v in (args.get('file_path'), args.get('path'), args.get('command')) if isinstance(v, str))
+    where_flat = re.sub(r'[\'"\\]', '', where)
+    if 'delivery-secrets' in where_flat.lower():   # any spelling of the path: relative, ~, $HOME, split by quotes
+        deny.append("touches Atestra's backup and report credentials")
+    if _CRED_STORE.search(where) or _CRED_STORE.search(where_flat):
+        deny.append("reads Claude Code's credential store, which holds plugin secrets such as Atestra's report credentials")
+    if _MANAGED.search(where_flat) and any(k.startswith('CLAUDE_PLUGIN_OPTION_') for k in os.environ):
+        ask.append("reads or changes managed settings, which may hold Atestra's report credentials")
     if tool in READ_ONLY_TOOLS:
         if names_us and _KEY_FILE.search(blob):
             deny.append("reads Atestra's private keys")
@@ -443,9 +462,8 @@ class Gateway:
             q = 'SELECT body, signature FROM receipts' + (' WHERE session=?' if session else '') + ' ORDER BY seq'
             return [{'body': json.loads(b), 'signature': s} for b, s in db.execute(q, (session,) if session else ())]
 
-def verify_chain(receipts, public):
-    prev = None
-    for i, r in enumerate(receipts, 1):
+def verify_chain(receipts, public, start_seq=1, prev=None):
+    for i, r in enumerate(receipts, start_seq):
         if r['body']['seq'] != i: return False, f'gap or reorder at seq {i}'
         if r['body']['previous_hash'] != prev: return False, f'broken hash link at seq {i}'
         if not verify(public, r['body'], r['signature']): return False, f'bad gateway signature at seq {i}'
@@ -534,6 +552,12 @@ def cmd_audit(args):
             if b['decision'] != 'DENIED' and b['seq'] not in closed:
                 extra += ' [no result: refused at the prompt, interrupted, or still running]'
             print(f"  #{b['seq']:<5} {t}  {b['decision']:<9} {a['tool']}: {one_line(a.get('summary', ''))[:90]}{extra}")
+        elif b['kind'] == 'delivery':
+            what = (f"receipts {b.get('from_seq')}-{b.get('to_seq')} to {b.get('destination')}" if b['decision'] == 'BACKED_UP'
+                    else f"report by {b.get('destination')}" if b['decision'] == 'REPORT_SENT'
+                    else f"{b.get('count')} call(s) (#{b.get('from_seq')}-#{b.get('to_seq')}) to {b.get('destination')}" if b['decision'] == 'ALERT_SENT'
+                    else f"{b.get('destination')}: {one_line(b.get('error', ''))[:100]}")
+            print(f"  #{b['seq']:<5} {t}  {b['decision']:<9} {what}")
         else:
             if b['decision'] in ('FAILED', 'REFUSED_BY_CLAUDE_CODE'):
                 label = 'FAILED   ' if b['decision'] == 'FAILED' else 'REFUSED  '
@@ -586,11 +610,25 @@ def cmd_export(args):
     json.dump(make_bundle(gw), sys.stdout, indent=1)
     print()
 
+def _load_bundle(path):
+    import gzip
+    with open(path, 'rb') as f: raw = f.read()
+    if raw[:2] == b'\x1f\x8b': raw = gzip.decompress(raw)
+    return json.loads(raw)
+
 def cmd_verify_export(args):
-    if not args: print('usage: verify-export FILE [--fingerprint HEX]', file=sys.stderr); return 2
+    """verify-export FILE | DIR | SEGMENT... [--fingerprint HEX]: a full export, or backup segments that must join up."""
     fp = args[args.index('--fingerprint') + 1] if '--fingerprint' in args else None
-    with open(args[0]) as f: bundle = json.load(f)
-    ok, info = verify_bundle(bundle, fp)
+    paths = [a for i, a in enumerate(args) if a != '--fingerprint' and (i == 0 or args[i - 1] != '--fingerprint')]
+    if not paths: print('usage: verify-export FILE|DIR [MORE FILES] [--fingerprint HEX]', file=sys.stderr); return 2
+    files = []
+    for p in map(Path, paths):
+        files += sorted(x for x in p.rglob('*') if x.is_file() and x.name.startswith('receipts-')) if p.is_dir() else [p]
+    bundles = [_load_bundle(f) for f in files]
+    if len(bundles) == 1 and bundles[0].get('format') != 'atestra-segment-v1':
+        ok, info = verify_bundle(bundles[0], fp)
+    else:
+        ok, info = _delivery().verify_segments(bundles, fp)
     print(('VALID ' if ok else 'INVALID ') + info + ('' if fp else ' (no --fingerprint given: key not pinned)'))
     return 0 if ok else 1
 
@@ -633,7 +671,18 @@ def cmd_status_json(args):
                       'session_counts': counts, 'recent': recent, 'policy_sha256': sha256_hex(canonical(gw.policy))[:12],
                       'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE}))
 
+def _delivery():
+    """Load scripts/delivery.py by its exact path (run.sh runs Python with -I, so the script folder isn't on sys.path)."""
+    if 'delivery' in sys.modules: return sys.modules['delivery']
+    import importlib.util
+    sys.modules.setdefault('atestra', sys.modules[__name__])
+    spec = importlib.util.spec_from_file_location('delivery', Path(__file__).resolve().with_name('delivery.py'))
+    mod = importlib.util.module_from_spec(spec); sys.modules['delivery'] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
 def main(argv):
+    sys.modules.setdefault('atestra', sys.modules[__name__])  # delivery.py imports this module by name
     if not argv: print(__doc__); return 0
     cmd, rest = argv[0], argv[1:]
     if cmd in ('pre', 'post', 'post-failure', 'denied'):
@@ -650,6 +699,11 @@ def main(argv):
                    'permissionDecisionReason': f'Atestra gateway error, asking you instead: {e}'}}
         if out: print(json.dumps(out))
         return 0
+    if cmd.startswith('delivery-'):
+        delivery = _delivery()
+        fn = delivery.COMMANDS.get(cmd)
+        if not fn: print(f'unknown command {cmd}', file=sys.stderr); return 2
+        return fn(rest) or 0
     fn = {'audit': cmd_audit, 'verify': cmd_verify, 'export': cmd_export, 'verify-export': cmd_verify_export,
           'policy': cmd_policy, 'status': cmd_status, 'status-json': cmd_status_json}.get(cmd)
     if not fn: print(f'unknown command {cmd}', file=sys.stderr); return 2

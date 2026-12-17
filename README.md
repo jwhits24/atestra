@@ -36,6 +36,17 @@ One order goes through and two are denied with reasons. Nothing real is purchase
 - `/atestra:verify` checks every receipt signature and hash link across all sessions.
 - `/atestra:policy` shows the active policy and how to change it.
 - `/atestra:status` shows setup state, the kill switch and the gateway key fingerprint.
+- `/atestra:report` shows backup, report and real-time alert health, and queues a report and backup now.
+
+## Backups, daily reports and real-time alerts
+
+Atestra can send its signed receipt log off the machine, so an admin keeps a copy Claude can't edit:
+
+- **Backups** to Amazon S3, Google Cloud Storage, Azure Blob Storage, Cloudflare R2, Backblaze B2, Wasabi, MinIO, or a synced OneDrive, Dropbox, Google Drive or iCloud folder. Each upload is a signed segment that links to the one before it; `verify-export FOLDER` checks the whole history offline and catches a missing or edited file. S3 Object Lock is supported for write-once retention.
+- **Daily reports** by email and/or Slack: calls by decision, every denial and approval request with its reason, chain status, backup health and a signed checkpoint.
+- **A real-time action log** in Slack (and optionally batched email): denials and approval requests as they happen, or every call.
+
+All of it is off until someone sets it up. **Organizations** set it once for everyone in Claude Code managed settings, together with installing the plugin, so a new employee gets it with no setup and can't turn it off: see [docs/ADMIN.md](docs/ADMIN.md). **Individuals** use `/plugin`, select Atestra, Configure options, or run `sh scripts/run.sh delivery-setup` in their own terminal. Credentials are never written to receipts, reports or errors, and Atestra's guard keeps Claude away from where they are stored. Uploads and email use only Python's standard library.
 
 ## Verify an audit trail offline
 
@@ -58,9 +69,9 @@ Edit `policy.json` in the plugin data folder (path shown by `/atestra:policy`). 
 
 - **Runs:** `scripts/run.sh` (a POSIX shell launcher) and `scripts/atestra.py` (readable Python, the whole gateway) on every tool call, as PreToolUse and PostToolUse hooks. Typical overhead is a fraction of a second per call.
 - **Runs, for the MCP tools:** `server/atestra_mcp.py` (stdio MCP server), which starts the gateway (`server/service.py`) and the mock procurement service (`server/downstream.py`) as two local processes on random localhost ports with mutual TLS, and stops them when it exits.
-- **Installs:** at session start, if no suitable Python is found, it creates a venv in the plugin data folder (`${CLAUDE_PLUGIN_DATA}/venv`) and runs `pip install cryptography==51.0.1`, then `pip install "mcp==2.3.0"` for the MCP tools, from PyPI (pypi.org, files.pythonhosted.org). That is the only network access the plugin makes. The MCP services listen on localhost only.
+- **Installs:** at session start, if no suitable Python is found, it creates a venv in the plugin data folder (`${CLAUDE_PLUGIN_DATA}/venv`) and runs `pip install cryptography==51.0.1`, then `pip install "mcp==2.3.0"` for the MCP tools, from PyPI (pypi.org, files.pythonhosted.org). Apart from that, the plugin reaches the network only for backups, reports and alerts you set up (below). The MCP services listen on localhost only.
 - **Stores, locally only:** the MCP gateway's local PKI, registry, receipts and mock orders under `${CLAUDE_PLUGIN_DATA}/server/`; `policy.json`, a gateway receipt-signing key, one agent key per Claude Code session (PEM, file mode 0600), and `atestra.db` (SQLite) holding receipts. Receipts include the tool name, a short summary of its input (the command or file path, with tokens, passwords, bearer headers and private keys masked), the SHA-256 of the full input, and the SHA-256 of the tool's result. Full file contents and tool output are not stored.
-- **Sends:** nothing. No telemetry, no accounts, no remote services. Your audit log never leaves your machine unless you export it with `sh scripts/run.sh export`.
+- **Sends:** nothing by default. No telemetry, no accounts, no Atestra servers. If you or your admin turn on backups, reports or the real-time log, Atestra sends receipts and summaries only to the storage, mail server and Slack webhook configured, and records each send as a receipt. Otherwise your audit log leaves your machine only if you export it with `sh scripts/run.sh export`.
 
 ## Rolling it out to a team
 
@@ -75,6 +86,8 @@ Claude Code's managed settings can install Atestra for everyone and stop users f
 ```
 
 With `allowManagedHooksOnly`, user, project and ordinary plugin hooks are blocked, but hooks from plugins force-enabled in managed `enabledPlugins` still run, so Atestra keeps working and a user's own `disableAllHooks` can't turn it off. Ready-made files, including recommended and strict organisation policies, are in [admin/](admin/README.md). See Claude Code's [settings](https://code.claude.com/docs/en/settings) and [hooks](https://code.claude.com/docs/en/hooks-reference) docs; check your Claude Code version supports these keys before relying on them.
+
+To add daily reports, the real-time log and backups for every employee in the same file, see [docs/ADMIN.md](docs/ADMIN.md).
 
 ## Roadmap
 
