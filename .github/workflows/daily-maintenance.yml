@@ -30,7 +30,7 @@ jobs:
         id: check
         run: python -I maintenance/check_updates.py --markdown report.md --json report.json --github-output "$GITHUB_OUTPUT"
       - run: cat report.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: maintenance-report
           path: |
