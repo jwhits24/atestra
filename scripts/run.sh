@@ -7,7 +7,12 @@ ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 # Skills pass their data dir as `--data DIR` (inline skill commands don't inherit CLAUDE_PLUGIN_DATA).
 MODE="$1"; [ $# -gt 0 ] && shift
 if [ "$1" = "--data" ]; then
-  case "$2" in ""|*'${'*) ;; *) CLAUDE_PLUGIN_DATA="$2" ;; esac
+  # Only Claude Code's own plugin data area is accepted: run.sh runs the venv python found there.
+  case "$2" in
+    ""|*'${'*|*..*) ;;
+    "$HOME"/.claude/plugins/data/*|"${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/data/*) CLAUDE_PLUGIN_DATA="$2" ;;
+    *) echo "Atestra: ignoring --data outside Claude Code's plugin data folder: $2" >&2 ;;
+  esac
   shift 2
 fi
 set -- "$MODE" "$@"
@@ -19,24 +24,30 @@ fi
 DATA="${CLAUDE_PLUGIN_DATA:-$HOME/.atestra}"
 export CLAUDE_PLUGIN_DATA="$DATA"
 VENV="$DATA/venv"
-MCP_SPEC="mcp>=2.3,<3"
+MCP_SPEC="mcp==2.3.0"
+CRYPTO_SPEC="cryptography==51.0.1"
 
 ask() {  # never silently allow: if Atestra can't run, the human decides
-  { [ "$MODE" = "post" ] || [ "$MODE" = "post-failure" ]; } && exit 0
+  { [ "$MODE" = "post" ] || [ "$MODE" = "post-failure" ] || [ "$MODE" = "denied" ]; } && exit 0
   [ "$MODE" != "pre" ] && { echo "Atestra is not ready: $1."; exit 0; }
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Atestra is not ready (%s), so it is asking you instead. Run /atestra:status for details."}}\n' "$1"
   exit 0
 }
 
-ok_python() { "$1" -c 'import sys, cryptography; sys.exit(0 if sys.version_info >= (3,9) else 1)' >/dev/null 2>&1; }
-ok_mcp() { "$1" -c 'import sys, cryptography, mcp.server.mcpserver; sys.exit(0 if sys.version_info >= (3,10) else 1)' >/dev/null 2>&1; }
+# A system python3 is used if it has a reasonably recent cryptography (42+); Atestra's own venv must match the pins exactly.
+ok_python() { "$1" -c 'import sys, cryptography; sys.exit(0 if sys.version_info >= (3,9) and int(cryptography.__version__.split(".")[0]) >= 42 else 1)' >/dev/null 2>&1; }
+ok_mcp() { "$1" -c 'import sys, cryptography, mcp.server.mcpserver; sys.exit(0 if sys.version_info >= (3,10) and int(cryptography.__version__.split(".")[0]) >= 42 else 1)' >/dev/null 2>&1; }
+pinned() { "$1" -c 'import sys, cryptography; from importlib.metadata import version as v; sys.exit(0 if v("cryptography") == sys.argv[1] and (sys.argv[2] == "-" or v("mcp") == sys.argv[2]) else 1)' "${CRYPTO_SPEC#*==}" "${2:--}" >/dev/null 2>&1; }
 
 install_venv() {
-  if ! ok_python "$VENV/bin/python"; then
-    python3 -m venv "$VENV" >/dev/null 2>&1 \
-      && "$VENV/bin/python" -m pip install -q --disable-pip-version-check "cryptography==50.0.2" >/dev/null 2>&1 || return 1
+  if ! ok_python "$VENV/bin/python"; then   # missing or broken (e.g. the system Python moved): rebuild from scratch
+    python3 -m venv --clear "$VENV" >/dev/null 2>&1 \
+      && "$VENV/bin/python" -m pip install -q --disable-pip-version-check "$CRYPTO_SPEC" >/dev/null 2>&1 || return 1
+  elif ! pinned "$VENV/bin/python"; then      # working but not on the pinned version (e.g. after an upgrade)
+    "$VENV/bin/python" -m pip install -q --disable-pip-version-check "$CRYPTO_SPEC" >/dev/null 2>&1 || return 1
   fi
-  ok_mcp "$VENV/bin/python" || "$VENV/bin/python" -m pip install -q --disable-pip-version-check "$MCP_SPEC" >/dev/null 2>&1 || return 2
+  { ok_mcp "$VENV/bin/python" && pinned "$VENV/bin/python" "${MCP_SPEC#*==}"; } \
+    || "$VENV/bin/python" -m pip install -q --disable-pip-version-check "$MCP_SPEC" >/dev/null 2>&1 || return 2
   return 0
 }
 
@@ -72,7 +83,8 @@ fi
 
 if [ "$MODE" = "setup" ]; then
   command -v python3 >/dev/null 2>&1 || { echo "Atestra needs Python 3.9+ (python3 not found)." >&2; exit 0; }
-  if [ -z "$PY" ] || ! { ok_mcp "$VENV/bin/python" 2>/dev/null || ok_mcp python3; }; then
+  venv_stale=""; [ -x "$VENV/bin/python" ] && ! pinned "$VENV/bin/python" && venv_stale=1
+  if [ -z "$PY" ] || [ -n "$venv_stale" ] || ! { ok_mcp "$VENV/bin/python" 2>/dev/null || ok_mcp python3; }; then
     make_venv; rc=$?
     [ $rc -eq 1 ] && { echo "Atestra setup failed: could not create a venv with the cryptography package in $VENV." >&2; exit 0; }
     [ $rc -eq 2 ] && { echo "Atestra: hooks are ready, but installing $MCP_SPEC failed, so the mock procurement MCP tools are unavailable." >&2; exit 0; }
@@ -81,7 +93,33 @@ if [ "$MODE" = "setup" ]; then
 fi
 
 [ -n "$PY" ] || ask "Python 3.9+ with the cryptography package was not found; it is installed automatically at session start"
-if [ "$MODE" = "pre" ] || [ "$MODE" = "post" ] || [ "$MODE" = "post-failure" ]; then
+if [ "$MODE" = "pre" ]; then
+  # Fail closed. Claude Code lets a tool call through when a PreToolUse hook crashes or times out
+  # (unless the CLI honours "onFailure": "block"), so the gateway runs under a watchdog here and any
+  # crash, hang or garbled output becomes "ask the human".
+  DEADLINE="${ATESTRA_HOOK_DEADLINE:-10}"
+  # The hook input (which can hold secrets) is never written to disk: it is piped straight to Python.
+  # Only the decision is buffered, in the private (0700) data folder.
+  mkdir -p "$DATA" 2>/dev/null; chmod 700 "$DATA" 2>/dev/null
+  T=$(mktemp "$DATA/.hook.XXXXXX") || ask "could not create a temporary file"
+  trap 'rm -f "$T"' EXIT
+  trap 'rm -f "$T"; exit 0' HUP INT TERM
+  exec 3<&0   # background jobs get /dev/null as stdin, so hand the hook input over on fd 3
+  "$PY" "$ROOT/scripts/atestra.py" pre <&3 > "$T" 2>/dev/null &
+  pid=$!
+  exec 3<&-
+  ( sleep "$DEADLINE"; kill -9 "$pid" ) >/dev/null 2>&1 &
+  wd=$!
+  wait "$pid"; rc=$?
+  kill "$wd" 2>/dev/null
+  [ "$rc" -eq 0 ] || ask "the gateway crashed or took longer than ${DEADLINE}s"
+  if [ -s "$T" ]; then
+    grep -q '"permissionDecision"' "$T" || ask "the gateway returned unreadable output"
+    cat "$T"
+  fi
+  exit 0
+fi
+if [ "$MODE" = "post" ] || [ "$MODE" = "post-failure" ] || [ "$MODE" = "denied" ]; then
   exec "$PY" "$ROOT/scripts/atestra.py" "$@"
 fi
 if [ "$MODE" = "status" ]; then

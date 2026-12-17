@@ -13,7 +13,7 @@ the policy and the audit chain; it is not an isolation boundary and makes no
 hardware claim. Atestra never approves anything on its own: an ALLOWED decision
 hands the call back to Claude Code's normal permission flow.
 """
-import base64, fnmatch, hashlib, json, os, re, secrets, sqlite3, sys, time
+import base64, fnmatch, hashlib, json, os, re, secrets, shlex, sqlite3, sys, time
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,7 +22,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-VERSION = '0.3.0'
+VERSION = '1.0.0'
 AUDIENCE = 'atestra-claude-code-v1'
 ASSURANCE = 'software_demo_only'
 CHALLENGE_TTL = 60
@@ -35,6 +35,11 @@ def canonical(value):
 def sha256_hex(data): return hashlib.sha256(data).hexdigest()
 def b64(value): return base64.b64encode(value).decode('ascii')
 def unb64(value): return base64.b64decode(value, validate=True)
+
+def fingerprint(public):
+    """SHA-256 of the DER SubjectPublicKeyInfo: the value to pin when verifying exports offline."""
+    key = serialization.load_pem_public_key(public.encode()) if isinstance(public, str) else public
+    return sha256_hex(key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo))
 
 def public_pem(key):
     return key.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
@@ -50,6 +55,29 @@ def verify(public, payload, signature):
         return True
     except (InvalidSignature, ValueError, TypeError):
         return False
+
+# ---------------------------------------------------------------- redaction
+# Receipts keep a short human-readable summary of each call. Credentials that appear in a command
+# are masked before anything is written; the full input is still bound by its SHA-256.
+_REDACTIONS = [
+    (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)', re.S), '[REDACTED PRIVATE KEY]'),
+    (re.compile(r'(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{8,}'), r'\1 [REDACTED]'),
+    (re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*["\']?)[^\s"\'&;|]{4,}'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)(--(?:password|token|api-key|secret)[= ]\s*)\S+'), r'\1[REDACTED]'),
+    (re.compile(r'\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,}|glpat-[\w-]{20,}|AIza[\w-]{30,})'), '[REDACTED]'),
+    (re.compile(r'(://[^/\s:@]+:)[^@\s]+@'), r'\1[REDACTED]@'),
+    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)"[^":]*:)[^"]*'), r'\1[REDACTED]'),
+    (re.compile(r"(\s(?:-u\s*|--user[= ]\s*)'[^':]*:)[^']*"), r'\1[REDACTED]'),
+    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)["\']?[^\s:"\']+:)(?:\'[^\']*\'|"[^"]*"|[^\s"\']+["\']?)'), r'\1[REDACTED]'),
+    (re.compile(r'(\b(?:mysql\w*|mariadb\w*)\b[^|;&\n]*?\s-p)(?!\s)(?:\'[^\']*\'|"[^"]*"|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(\bsshpass\s+-p\s*)(?:\'[^\']*\'|"[^"]*"|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)(PGPASSWORD=|MYSQL_PWD=)(?:\'[^\']*\'|"[^"]*"|\S+)'), r'\1[REDACTED]'),
+]
+
+def redact(text):
+    text = str(text)
+    for pattern, repl in _REDACTIONS: text = pattern.sub(repl, text)
+    return text
 
 # ---------------------------------------------------------------- storage
 
@@ -98,6 +126,10 @@ DEFAULT_POLICY = {
          "decision": "ask", "reason": "publishes or changes something outside this machine"},
         {"tools": "^Bash$", "field": "command", "match": r">>?\s*\S*(\.env(\.\S+)?|\.pem|/\.ssh/\S+|/\.aws/credentials)(\s|$)",
          "decision": "deny", "reason": "shell write to a secrets or credentials file"},
+        {"tools": "^Bash$", "field": "command", "match": r"\btee\b[^;&|\n]*\s[\"']?(?:\S*/)?(?:\.env(?:\.[\w-]+)?|[^\s/]+\.pem|\.ssh(?:/\S*)?|\.aws/credentials)[\"']?(?=\s|$|[;&|<>])",
+         "decision": "deny", "reason": "shell write to a secrets or credentials file"},
+        {"tools": "^Bash$", "field": "command", "match": r"\b(?:cp|mv|install|ln)\b[^;&|\n]*\s[\"']?(?:\S*/)?(?:\.env(?:\.[\w-]+)?|[^\s/]+\.pem|\.ssh(?:/\S*)?|\.aws/credentials)[\"']?\s*(?=$|[;&|\n])",
+         "decision": "deny", "reason": "shell write to a secrets or credentials file"},
         {"tools": "^Bash$", "field": "command", "match": r"(\.ssh/id_|\.aws/credentials)",
          "decision": "ask", "reason": "touches a private key or cloud credential"},
         {"tools": "^(Write|Edit|MultiEdit|NotebookEdit)$", "field": "file_path", "glob": ["*/.env", "*/.env.*", "*.pem", "*/id_rsa*", "*/id_ed25519*", "*/.ssh/*", "*/.aws/credentials"],
@@ -139,6 +171,136 @@ class Store:
 
     def connect(self): return closing(sqlite3.connect(self.path, timeout=10, isolation_level=None))
 
+# ---------------------------------------------------------------- built-in guard
+# These checks run before the user's policy and cannot be removed by editing it. They keep the agent
+# away from Atestra's keys, receipts and code, and stop it from switching Atestra off. They match
+# text, so they are a guardrail against mistakes and casual tampering, not an isolation boundary.
+READ_ONLY_TOOLS = {'Read', 'Glob', 'LS', 'NotebookRead'}
+_CONFIG_PATH = re.compile(r'(?i)(?:^|/)(?:\.claude/settings(?:\.local)?\.json|\.claude\.json|\.claude/atestra\.json|managed-settings\.json)$')
+_CONFIG_SHELL = re.compile(r'(?i)(disableAllHooks|enabledPlugins|allowManagedHooksOnly|\.claude/settings[\w.-]*\.json|\.claude\.json\b'
+                           r'|\.claude/atestra\.json|\bclaude\s+plugins?\s+(?:disable|uninstall|remove|rm|marketplace\s+remove)\b|\.claude/plugins\b)')
+_KEY_FILE = re.compile(r'(?i)\.(?:pem|key)\b|/(?:pki|agents)(?:/|"|$)')
+
+def protected_spellings(d):
+    """Ways a command can name the data folder (and the installed plugin): absolute, ~, $HOME, relative to home."""
+    out = set()
+    roots = [d, os.environ.get('CLAUDE_PLUGIN_DATA'), os.environ.get('CLAUDE_PLUGIN_ROOT')]
+    homes = {str(Path.home()).rstrip('/'), str(Path.home().resolve()).rstrip('/')}
+    for r in filter(None, roots):
+        for form in {str(r).rstrip('/'), str(Path(r).resolve()).rstrip('/')}:
+            out.add(form)
+            for h in homes:
+                if form.startswith(h + '/'):
+                    rel = form[len(h) + 1:]
+                    out |= {rel, '~/' + rel, '$HOME/' + rel, '${HOME}/' + rel}
+    return {o.lower() for o in out if len(o) > 3}
+
+_SAFE_CLI = re.compile(r'^[ \t]*(?:sh|bash)[ \t]+"?([^"\s;&|`$()<>*?]+)/scripts/run\.sh"?[ \t]+(?:audit|verify|export|verify-export|policy|status|status-json)'
+                       r'((?:[ \t]+(?:"[^"\r\n;&|`$()<>*?]*"|[^\s"\'\\;&|`$()<>*?]+))*)[ \t]*$')
+
+def is_read_only_cli(cmd):
+    """Atestra's own read-only commands (what the /atestra skills run) may name its folders."""
+    if not isinstance(cmd, str) or '\n' in cmd or '\r' in cmd: return False
+    m = _SAFE_CLI.match(cmd)
+    if not m: return False
+    root = os.environ.get('CLAUDE_PLUGIN_ROOT')
+    if not root or os.path.realpath(os.path.expanduser(m.group(1))) != os.path.realpath(root): return False
+    if re.search(r'[{}\\]', m.group(2)): return False   # brace expansion or escapes could rewrite the arguments
+    try: rest = shlex.split(m.group(2))                # read the arguments the way the shell will
+    except ValueError: return False
+    if '--data' in rest:  # run.sh trusts --data for its venv, so only the real data folder may be named
+        i = rest.index('--data')
+        if i + 1 >= len(rest) or os.path.realpath(os.path.expanduser(rest[i + 1])) != str(data_dir()): return False
+    return True
+
+def protected_targets(d):
+    """Absolute, lower-case paths of the data folder and installed plugin, for glob matching."""
+    out = set()
+    for r in filter(None, [d, os.environ.get('CLAUDE_PLUGIN_DATA'), os.environ.get('CLAUDE_PLUGIN_ROOT')]):
+        out |= {str(r).rstrip('/').lower(), str(Path(r).resolve()).rstrip('/').lower()}
+    return out
+
+_DESTRUCTIVE = re.compile(r'\b(rm|mv|chmod|chown|shred|truncate|unlink|rsync)\b|-delete\b|>')
+
+def _seg_match(name, pattern):
+    """fnmatch for one path segment, with the shell's rule that a wildcard doesn't match a leading dot."""
+    if name.startswith('.') and not pattern.startswith('.'): return False
+    return fnmatch.fnmatchcase(name, pattern)
+
+def _glob_names(command, targets, cwd=None):
+    """'deny' if a glob in a shell command could match a target folder or something inside it, 'ask' if it
+    could match a folder that holds one (only for destructive commands), else None."""
+    homes = {str(Path.home()).rstrip('/').lower(), str(Path.home().resolve()).rstrip('/').lower()}
+    text = re.sub(r'[\'"]', '', command.lower().replace('\\\n', ' '))
+    brace = re.compile(r'(\S*?)\{([^{}\s]*,[^{}\s]*)\}(\S*)')   # expand simple {a,b} the way the shell would
+    for _ in range(8):
+        new = brace.sub(lambda m: ' '.join(m.group(1) + alt + m.group(3) for alt in m.group(2).split(',')), text)
+        if new == text: break
+        text = new
+    tokens = [t for t in re.split(r'[\s;&|<>(){}=,:`]+', text) if t]
+    bases = {(cwd or '').rstrip('/').lower()} if cwd else set()
+    for i, t in enumerate(tokens):  # follow simple `cd DIR` so relative globs resolve where they will run
+        if t == 'cd' and i + 1 < len(tokens):
+            nxt = tokens[i + 1]
+            for h in ('${home}', '$home', '~'):
+                if nxt == h or nxt.startswith(h + '/'): nxt = next(iter(homes)) + nxt[len(h):]
+            if nxt.startswith('/'): bases.add(nxt.rstrip('/'))
+            elif bases: bases |= {b + '/' + nxt.rstrip('/') for b in list(bases)}
+    verdict = None
+    for tok in tokens:
+        if not re.search(r'[*?\[]', tok): continue
+        variants = set()
+        for h in ('${home}', '$home', '~'):
+            if tok == h or tok.startswith(h + '/'): variants = {home + tok[len(h):] for home in homes}
+        if not variants:
+            variants = {tok} if tok.startswith('/') else {b + '/' + tok for b in bases}
+        for v in variants:
+            psegs = [x for x in v.split('/') if x and x != '.']
+            for target in targets:
+                tsegs = [x for x in target.split('/') if x]
+                n = min(len(psegs), len(tsegs))
+                if n < 1 or not all(_seg_match(tsegs[k], psegs[k]) for k in range(n)): continue
+                if len(psegs) >= len(tsegs): return 'deny'
+                if re.search(r'[*?\[]', psegs[n - 1]) and _DESTRUCTIVE.search(text): verdict = 'ask'
+    return verdict
+
+def guard(tool, args, d, cwd=None):
+    deny, ask = [], []
+    if tool == 'Bash' and is_read_only_cli(args.get('command')):
+        return deny, ask
+    blob = json.dumps(args, ensure_ascii=False).lower().replace('\\\\', '\\').replace('\\/', '/')
+    # Shell quoting can split a path ('.ate''stra'), so also look at the text with quotes and backslashes removed.
+    flat = re.sub(r'[\'"\\]', '', blob)
+    names_us = any(sp in blob or sp in flat for sp in protected_spellings(d))
+    # A glob in a shell command can name the folder without spelling it (~/.ates*, ~/.*tra, cd ~ && rm -r .a*).
+    glob_hit = None
+    if tool == 'Bash' and isinstance(args.get('command'), str):
+        glob_hit = _glob_names(args['command'], protected_targets(d), cwd)
+        if glob_hit == 'deny': names_us = True
+    base = d.name.lower()
+    if base.startswith(('atestra', '.atestra')) and re.search(r'(?<![\w.-])' + re.escape(base) + r'(?![\w-])', blob):
+        names_us = True
+    plugin_data = 'plugins/data' in flat
+    if tool in READ_ONLY_TOOLS:
+        if names_us and _KEY_FILE.search(blob):
+            deny.append("reads Atestra's private keys")
+    elif tool == 'Grep':
+        if names_us: deny.append("searches Atestra's keys and receipts")
+    else:
+        if names_us or (plugin_data and 'ates' in flat):
+            deny.append("touches Atestra's own policy, keys, receipts or code")
+        elif plugin_data:
+            ask.append("touches Claude Code plugin data")
+        elif glob_hit == 'ask':
+            ask.append("a wildcard could reach Atestra's folder")
+        path = args.get('file_path') or args.get('notebook_path') or args.get('path')
+        if isinstance(path, str) and _CONFIG_PATH.search(path.replace('\\', '/')):
+            ask.append('changes Claude Code or Atestra settings (could switch Atestra off)')
+        cmd = args.get('command')
+        if isinstance(cmd, str) and _CONFIG_SHELL.search(cmd):
+            ask.append('changes Claude Code plugins or settings (could switch Atestra off)')
+    return deny, ask
+
 # ---------------------------------------------------------------- gateway
 
 class Gateway:
@@ -164,14 +326,12 @@ class Gateway:
 
     def evaluate(self, action, data_dir_str):
         tool, args = action['tool'], action['tool_input']
-        reasons_deny, reasons_ask = [], []
+        reasons_deny, reasons_ask = guard(tool, args, Path(data_dir_str), action.get('cwd'))
         if self.policy.get('revoked'): reasons_deny.append('agent revoked by policy kill switch')
-        # Built-in, non-removable: the agent may not touch Atestra's own keys, policy or receipts.
         blob = json.dumps(args)
-        if data_dir_str in blob and tool not in ('Read', 'Grep', 'Glob', 'LS'):
-            reasons_deny.append("touches Atestra's own policy, keys or receipts")
-        for rule in self.policy.get('rules', []):
+        for i, rule in enumerate(self.policy.get('rules', []), 1):
             try:
+                if not isinstance(rule, dict): raise TypeError('rule is not an object')
                 if not re.search(rule.get('tools', '.*'), tool): continue
                 field = rule.get('field')
                 value = args.get(field) if field else blob
@@ -181,10 +341,12 @@ class Gateway:
                 if 'glob' in rule:
                     v = os.path.expanduser(value)
                     hit = hit or any(fnmatch.fnmatch(v, os.path.expanduser(g)) for g in rule['glob'])
-            except re.error:
+            except (re.error, TypeError, ValueError, AttributeError) as e:
+                # A broken rule must not silently drop a restriction: hand the call to the human.
+                reasons_ask.append(f'policy rule {i} is invalid ({type(e).__name__}), so a person must decide')
                 continue
             if hit:
-                (reasons_deny if rule.get('decision') == 'deny' else reasons_ask).append(rule.get('reason', 'policy rule'))
+                (reasons_deny if rule.get('decision') == 'deny' else reasons_ask).append(str(rule.get('reason', 'policy rule')))
         return reasons_deny, reasons_ask
 
     def authorize(self, request, signature):
@@ -221,15 +383,15 @@ class Gateway:
                 db.execute('ROLLBACK')
                 raise
 
-    def record_result(self, session, tool_use_id, tool, response, failed=False):
+    def record_result(self, session, tool_use_id, tool, response, failed=False, outcome=None):
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             prior = db.execute("SELECT seq FROM receipts WHERE tool_use_id=? AND kind='decision' ORDER BY seq DESC LIMIT 1", (tool_use_id,)).fetchone()
-            body = {'kind': 'result', 'decision': 'FAILED' if failed else 'EXECUTED', 'session': session, 'tool_use_id': tool_use_id, 'tool': tool,
+            body = {'kind': 'result', 'decision': outcome or ('FAILED' if failed else 'EXECUTED'), 'session': session, 'tool_use_id': tool_use_id, 'tool': tool,
                     'decision_seq': prior[0] if prior else None,
                     'result_sha256': sha256_hex(canonical(response)), 'timestamp': int(self.clock())}
             if failed:
-                body['error_excerpt'] = str(response)[:300]
+                body['error_excerpt'] = redact(response)[:300]
             receipt = self._append(db, body, session, tool_use_id, tool)
             db.execute('COMMIT')
             return receipt
@@ -270,9 +432,9 @@ def agent_for_session(d, gw, session):
 
 def summarize(tool, args):
     for f in ('command', 'file_path', 'url', 'pattern', 'path', 'query'):
-        if isinstance(args.get(f), str): return args[f][:200]
+        if isinstance(args.get(f), str): return redact(args[f])[:200]
     try:
-        return json.dumps(args, sort_keys=True, separators=(',', ':'))[:200] if args else ''
+        return redact(json.dumps(args, sort_keys=True, separators=(',', ':')))[:200] if args else ''
     except (TypeError, ValueError):
         return ''
 
@@ -296,6 +458,13 @@ def hook_pre(event):
         'permissionDecision': 'deny' if b['decision'] == 'DENIED' else 'ask',
         'permissionDecisionReason': (f"Atestra denied: {why}" if b['decision'] == 'DENIED' else f"Atestra wants your approval: {why}") + f" (receipt #{b['seq']})",
     }}
+
+def hook_denied(event):
+    """PermissionDenied: Claude Code itself refused a call Atestra had passed (auto mode). Close its receipt."""
+    d = data_dir(); gw = Gateway(d)
+    gw.record_result(event.get('session_id') or 'unknown', event.get('tool_use_id'), event.get('tool_name', ''),
+                     event.get('reason') or 'refused by Claude Code', failed=True, outcome='REFUSED_BY_CLAUDE_CODE')
+    return None
 
 def hook_post(event, failed=False):
     d = data_dir(); gw = Gateway(d)
@@ -322,29 +491,75 @@ def cmd_audit(args):
     print('  ' + ', '.join(f'{k} {v}' for k, v in sorted(counts.items())) if counts else '  none yet')
     print(f"Chain: {'VALID' if ok else 'INVALID'}" + (f' (head {info[:16]}...)' if ok and info else f' ({info})' if not ok else ''))
     print(f'Key assurance: {ASSURANCE} for this hook layer; the MCP tools\' gateway reports software_persistent_key. Both are software keys on this machine; no hardware claim.')
+    closed = {r['body'].get('decision_seq') for r in rs if r['body']['kind'] == 'result'}
     print(f'\nLast {min(n, len(rs))}:')
     for r in rs[-n:]:
         b = r['body']; t = datetime.fromtimestamp(b['timestamp'], timezone.utc).strftime('%Y-%m-%d %H:%M:%SZ')
         if b['kind'] == 'decision':
             a = b['request']['action']
-            extra = f" -- {'; '.join(b['reasons'])}" if b['reasons'] else ''
+            extra = f" -- {one_line('; '.join(b['reasons']))[:120]}" if b['reasons'] else ''
+            if b['decision'] != 'DENIED' and b['seq'] not in closed:
+                extra += ' [no result: refused at the prompt, interrupted, or still running]'
             print(f"  #{b['seq']:<5} {t}  {b['decision']:<9} {a['tool']}: {one_line(a.get('summary', ''))[:90]}{extra}")
         else:
-            if b['decision'] == 'FAILED':
-                print(f"  #{b['seq']:<5} {t}  FAILED    {b['tool']} (decision #{b['decision_seq']}): {one_line(b.get('error_excerpt', ''))[:120]}")
+            if b['decision'] in ('FAILED', 'REFUSED_BY_CLAUDE_CODE'):
+                label = 'FAILED   ' if b['decision'] == 'FAILED' else 'REFUSED  '
+                print(f"  #{b['seq']:<5} {t}  {label} {b['tool']} (decision #{b['decision_seq']}): {one_line(b.get('error_excerpt', ''))[:120]}")
             else:
                 print(f"  #{b['seq']:<5} {t}  EXECUTED  {b['tool']} (result sha256 {b['result_sha256'][:12]}..., decision #{b['decision_seq']})")
 
 def cmd_verify(args):
     d = data_dir(); gw = Gateway(d)
-    ok, info = verify_chain(gw.receipts(), public_pem(gw.key.public_key()))
-    print('VALID' if ok else 'INVALID', info or '')
+    rs = gw.receipts(); pub = public_pem(gw.key.public_key())
+    ok, info = verify_chain(rs, pub)
+    if ok:
+        print(f'VALID: {len(rs)} receipts, head {(info or "none")[:16]}..., gateway key fingerprint {fingerprint(pub)}')
+        print('Record the count, head and fingerprint somewhere Claude cannot write; a later export that disagrees means receipts were removed.')
+    else:
+        print('INVALID', info)
     return 0 if ok else 1
+
+def make_bundle(gw):
+    rs = gw.receipts()
+    pub = public_pem(gw.key.public_key())
+    head = sha256_hex(canonical(rs[-1])) if rs else None
+    checkpoint = {'format': 'atestra-receipts-v1', 'audience': AUDIENCE, 'count': len(rs), 'head_hash': head,
+                  'gateway_key_fingerprint': fingerprint(pub), 'exported_at': int(gw.clock()), 'atestra_version': VERSION}
+    return {**checkpoint, 'gateway_public_key': pub, 'checkpoint_signature': sign(gw.key, checkpoint), 'receipts': rs}
+
+CHECKPOINT_KEYS = ('format', 'audience', 'count', 'head_hash', 'gateway_key_fingerprint', 'exported_at', 'atestra_version')
+
+def verify_bundle(bundle, expected_fingerprint=None):
+    """Check an exported bundle with nothing but the bundle (and, ideally, a key fingerprint you recorded earlier)."""
+    try:
+        pub = bundle['gateway_public_key']
+        fp = fingerprint(pub)
+        if expected_fingerprint and fp != expected_fingerprint.lower().replace(':', ''):
+            return False, f'gateway key fingerprint {fp[:16]}... does not match the one you pinned'
+        if bundle.get('gateway_key_fingerprint') != fp: return False, 'bundle names a different gateway key'
+        checkpoint = {k: bundle.get(k) for k in CHECKPOINT_KEYS}
+        if not verify(pub, checkpoint, bundle.get('checkpoint_signature', '')): return False, 'checkpoint signature invalid'
+        rs = bundle['receipts']
+        if len(rs) != bundle['count']: return False, f"bundle says {bundle['count']} receipts but holds {len(rs)} (truncated or padded)"
+        ok, info = verify_chain(rs, pub)
+        if not ok: return False, info
+        if info != bundle['head_hash']: return False, 'last receipt does not match the signed head hash'
+        return True, f"{len(rs)} receipts, head {(info or 'none')[:16]}, key {fp[:16]}"
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        return False, f'malformed bundle ({type(e).__name__})'
 
 def cmd_export(args):
     d = data_dir(); gw = Gateway(d)
-    json.dump({'gateway_public_key': public_pem(gw.key.public_key()), 'audience': AUDIENCE, 'receipts': gw.receipts()}, sys.stdout, indent=1)
+    json.dump(make_bundle(gw), sys.stdout, indent=1)
     print()
+
+def cmd_verify_export(args):
+    if not args: print('usage: verify-export FILE [--fingerprint HEX]', file=sys.stderr); return 2
+    fp = args[args.index('--fingerprint') + 1] if '--fingerprint' in args else None
+    with open(args[0]) as f: bundle = json.load(f)
+    ok, info = verify_bundle(bundle, fp)
+    print(('VALID ' if ok else 'INVALID ') + info + ('' if fp else ' (no --fingerprint given: key not pinned)'))
+    return 0 if ok else 1
 
 def cmd_policy(args):
     d = data_dir(); load_policy(d)
@@ -356,17 +571,41 @@ def cmd_status(args):
     d = data_dir(); gw = Gateway(d)
     print(f'Atestra {VERSION} for Claude Code')
     print(f'Data: {d}')
-    print(f"Gateway receipt key fingerprint: {sha256_hex(public_pem(gw.key.public_key()).encode())[:16]}")
+    print(f"Gateway receipt key fingerprint: {fingerprint(public_pem(gw.key.public_key()))}")
     print(f"Kill switch: {'ON (all tool calls denied)' if gw.policy.get('revoked') else 'off'}")
     print(f'Assurance: {ASSURANCE}')
+
+def cmd_status_json(args):
+    """One JSON line for the Atestra console band: counts, chain state, kill switch. Read-only."""
+    d = data_dir(); gw = Gateway(d)
+    session = args[0] if args else None
+    rs = gw.receipts(); pub = public_pem(gw.key.public_key())
+    ok, info = verify_chain(rs, pub)
+    mine = [r['body'] for r in rs if session and (r['body'].get('session') == session or
+            (r['body'].get('request') or {}).get('action', {}).get('session') == session)]
+    counts = {}
+    for b in mine:
+        if b['kind'] == 'decision': counts[b['decision']] = counts.get(b['decision'], 0) + 1
+    recent = []
+    for b in mine[-8:]:
+        if b['kind'] == 'decision':
+            a = b['request']['action']
+            recent.append({'seq': b['seq'], 'decision': b['decision'], 'tool': a['tool'], 'summary': one_line(a.get('summary', ''))[:80],
+                           'reasons': b['reasons']})
+    print(json.dumps({'version': VERSION, 'on': not gw.policy.get('revoked'), 'chain_valid': ok, 'receipts': len(rs),
+                      'session_counts': counts, 'recent': recent, 'policy_sha256': sha256_hex(canonical(gw.policy))[:12],
+                      'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE}))
 
 def main(argv):
     if not argv: print(__doc__); return 0
     cmd, rest = argv[0], argv[1:]
-    if cmd in ('pre', 'post', 'post-failure'):
-        event = json.load(sys.stdin)
+    if cmd in ('pre', 'post', 'post-failure', 'denied'):
         try:
-            out = hook_pre(event) if cmd == 'pre' else hook_post(event, failed=(cmd == 'post-failure'))
+            event = json.load(sys.stdin)
+            if not isinstance(event, dict): raise ValueError('hook input is not a JSON object')
+            if cmd == 'pre': out = hook_pre(event)
+            elif cmd == 'denied': out = hook_denied(event)
+            else: out = hook_post(event, failed=(cmd == 'post-failure'))
         except Exception as e:  # never silently allow: an Atestra failure hands the call to the human
             if cmd != 'pre':
                 print(f'Atestra could not record a result receipt: {e}', file=sys.stderr); return 0
@@ -374,7 +613,8 @@ def main(argv):
                    'permissionDecisionReason': f'Atestra gateway error, asking you instead: {e}'}}
         if out: print(json.dumps(out))
         return 0
-    fn = {'audit': cmd_audit, 'verify': cmd_verify, 'export': cmd_export, 'policy': cmd_policy, 'status': cmd_status}.get(cmd)
+    fn = {'audit': cmd_audit, 'verify': cmd_verify, 'export': cmd_export, 'verify-export': cmd_verify_export,
+          'policy': cmd_policy, 'status': cmd_status, 'status-json': cmd_status_json}.get(cmd)
     if not fn: print(f'unknown command {cmd}', file=sys.stderr); return 2
     return fn(rest) or 0
 

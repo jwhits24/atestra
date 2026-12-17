@@ -9,14 +9,14 @@ Verifiable authority for your coding agent. Atestra puts an authorization gatewa
 3. The decision (ALLOWED, DENIED, or sent to you for approval) is written as an ECDSA P-256 signed, hash-linked receipt.
 4. After the tool runs, a second receipt binds the SHA-256 of its result.
 
-Atestra only ever narrows what Claude can do. An ALLOWED call still goes through Claude Code's normal permission prompts.
+Atestra only ever narrows what Claude can do. An ALLOWED call still goes through Claude Code's normal permission prompts. If Atestra itself crashes, hangs or gets malformed input, the call goes to you for approval; it is never silently let through.
 
 ## Install
 
 In Claude Code:
 
 ```
-/plugin marketplace add https://atestra.io/marketplace.json
+/plugin marketplace add jwhits24/atestra
 /plugin install atestra@atestra
 ```
 
@@ -35,11 +35,22 @@ One order goes through and two are denied with reasons. Nothing real is purchase
 - `/atestra:audit` shows this session's receipts and whether the chain verifies.
 - `/atestra:verify` checks every receipt signature and hash link across all sessions.
 - `/atestra:policy` shows the active policy and how to change it.
-- `/atestra:status` shows setup state and the kill switch.
+- `/atestra:status` shows setup state, the kill switch and the gateway key fingerprint.
+
+## Verify an audit trail offline
+
+```
+sh scripts/run.sh export > receipts.json
+sh scripts/run.sh verify-export receipts.json --fingerprint <gateway key fingerprint from /atestra:status>
+```
+
+The export carries the gateway's public key and a signed checkpoint (receipt count and head hash). `verify-export` needs only Python and the `cryptography` package, so an auditor can run it on their own machine. Pin the fingerprint: anyone who controls the gateway key can re-sign a whole chain, so record the fingerprint (and, from time to time, the count and head that `/atestra:verify` prints) somewhere Claude can't write.
 
 ## Default policy
 
-Denied: recursive delete of `/` or `~`, piping a download into a shell, force pushes, raw disk writes, writes to `.env`, keys and cloud credentials (by the file tools or by shell redirection), and any attempt to touch Atestra's own policy, keys or receipts. Sent to you for approval: `git push`, package publishes, `terraform apply/destroy`, `kubectl apply/delete`, production deploys, and anything that reads or touches private keys or cloud credentials. Reading `.env` is allowed.
+Denied: recursive delete of `/` or `~`, piping a download into a shell, force pushes, raw disk writes, writes to `.env`, keys and cloud credentials (by the file tools, shell redirection, `tee`, `cp`, `mv`, `install` or `ln`), and any attempt to touch Atestra's own policy, keys, receipts or installed code, in the common spellings (absolute, `~`, `$HOME`, any letter case, split by quotes, or reached by a wildcard, following the shell's own rules for `cd`, braces and dot-files). Sent to you for approval: anything that could switch Atestra off (`claude plugin disable/uninstall`, edits to `.claude/settings*.json`, `~/.claude.json` or `.claude/atestra.json`, `disableAllHooks`), `git push`, package publishes, `terraform apply/destroy`, `kubectl apply/delete`, production deploys, and anything that reads or touches private keys or cloud credentials. Reading `.env` is allowed.
+
+These guard rules are built in and can't be removed by editing the policy. A policy rule that is broken (bad regex or wrong type) sends calls to you rather than being skipped.
 
 Edit `policy.json` in the plugin data folder (path shown by `/atestra:policy`). A repository can add deny or ask rules in `.claude/atestra.json`; it can never loosen your policy. Set `"revoked": true` to deny every tool call.
 
@@ -47,9 +58,23 @@ Edit `policy.json` in the plugin data folder (path shown by `/atestra:policy`). 
 
 - **Runs:** `scripts/run.sh` (a POSIX shell launcher) and `scripts/atestra.py` (readable Python, the whole gateway) on every tool call, as PreToolUse and PostToolUse hooks. Typical overhead is a fraction of a second per call.
 - **Runs, for the MCP tools:** `server/atestra_mcp.py` (stdio MCP server), which starts the gateway (`server/service.py`) and the mock procurement service (`server/downstream.py`) as two local processes on random localhost ports with mutual TLS, and stops them when it exits.
-- **Installs:** at session start, if no suitable Python is found, it creates a venv in the plugin data folder (`${CLAUDE_PLUGIN_DATA}/venv`) and runs `pip install cryptography==50.0.2`, then `pip install "mcp>=2.3,<3"` for the MCP tools, from PyPI (pypi.org, files.pythonhosted.org). That is the only network access the plugin makes. The MCP services listen on localhost only.
-- **Stores, locally only:** the MCP gateway's local PKI, registry, receipts and mock orders under `${CLAUDE_PLUGIN_DATA}/server/`; `policy.json`, a gateway receipt-signing key, one agent key per Claude Code session (PEM, file mode 0600), and `atestra.db` (SQLite) holding receipts. Receipts include the tool name, a short summary of its input (the command or file path), the SHA-256 of the full input, and the SHA-256 of the tool's result. Full file contents and tool output are not stored.
+- **Installs:** at session start, if no suitable Python is found, it creates a venv in the plugin data folder (`${CLAUDE_PLUGIN_DATA}/venv`) and runs `pip install cryptography==51.0.1`, then `pip install "mcp==2.3.0"` for the MCP tools, from PyPI (pypi.org, files.pythonhosted.org). That is the only network access the plugin makes. The MCP services listen on localhost only.
+- **Stores, locally only:** the MCP gateway's local PKI, registry, receipts and mock orders under `${CLAUDE_PLUGIN_DATA}/server/`; `policy.json`, a gateway receipt-signing key, one agent key per Claude Code session (PEM, file mode 0600), and `atestra.db` (SQLite) holding receipts. Receipts include the tool name, a short summary of its input (the command or file path, with tokens, passwords, bearer headers and private keys masked), the SHA-256 of the full input, and the SHA-256 of the tool's result. Full file contents and tool output are not stored.
 - **Sends:** nothing. No telemetry, no accounts, no remote services. Your audit log never leaves your machine unless you export it with `sh scripts/run.sh export`.
+
+## Rolling it out to a team
+
+Claude Code's managed settings can install Atestra for everyone and stop users from switching it off:
+
+```json
+{
+  "extraKnownMarketplaces": { "atestra": { "source": { "source": "github", "repo": "jwhits24/atestra" } } },
+  "enabledPlugins": { "atestra@atestra": true },
+  "allowManagedHooksOnly": true
+}
+```
+
+With `allowManagedHooksOnly`, user, project and ordinary plugin hooks are blocked, but hooks from plugins force-enabled in managed `enabledPlugins` still run, so Atestra keeps working and a user's own `disableAllHooks` can't turn it off. See Claude Code's [settings](https://code.claude.com/docs/en/settings) and [hooks](https://code.claude.com/docs/en/hooks-reference) docs; check your Claude Code version supports these keys before relying on them.
 
 ## Roadmap
 
@@ -58,7 +83,7 @@ Atestra is an open research project, not a product. Where it's headed, roughly i
 1. **Isolation.** Run the hook gateway as its own process (as the MCP gateway already does) under a separate OS user, so Claude's shell can't reach its keys.
 2. **Hardware-held keys.** Validate TPM-backed signing on real Linux hardware, with proper key certification. Until that's tested, nothing here claims hardware assurance.
 3. **More agents.** The same gateway in front of other agents and real MCP servers, not just Claude Code.
-4. **Human approvals and an audit console** for enrolment, revocation and evidence export.
+4. **Human approvals and an audit console** for enrolment, revocation and evidence export, with policy signed by an admin key off the machine so a local session can't loosen it. An optional in-app status band (a Claude Code mod) that shows on/off, this session's counts and chain state, fed by `run.sh status-json`.
 5. **Independent adversarial review.**
 
 Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

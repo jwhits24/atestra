@@ -1,0 +1,327 @@
+"""Adversarial tests for the v1.0 security review: bypasses that earlier versions let through.
+
+Each test names the attack. They run against the hook gateway in-process, plus the run.sh launcher
+for fail-closed behaviour. No live Claude Code session.
+"""
+import io, contextlib, json, os, shutil, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+import atestra as A
+
+
+def event(cmd=None, tool='Bash', session='s1', tid='t1', **inp):
+    return {'session_id': session, 'tool_use_id': tid, 'tool_name': tool,
+            'tool_input': {'command': cmd} if cmd is not None else inp, 'cwd': '/w'}
+
+
+class Base(unittest.TestCase):
+    """Data dir lives under a fake HOME, the way Claude Code lays it out."""
+    def setUp(self):
+        self.home = tempfile.TemporaryDirectory()
+        self.old_home = os.environ.get('HOME')
+        os.environ['HOME'] = self.home.name
+        self.data = Path(self.home.name) / '.claude' / 'plugins' / 'data' / 'atestra-atestra'
+        os.environ['CLAUDE_PLUGIN_DATA'] = str(self.data)
+        self.proj = tempfile.TemporaryDirectory(); os.environ['CLAUDE_PROJECT_DIR'] = self.proj.name
+
+    def tearDown(self):
+        os.environ['HOME'] = self.old_home or ''
+        self.home.cleanup(); self.proj.cleanup()
+
+    def decide(self, ev):
+        out = A.hook_pre(ev)
+        return out['hookSpecificOutput']['permissionDecision'] if out else 'defer'
+
+
+class Adv(Base):
+    # -- self-protection: other spellings of the data folder -------------------------------
+    def test_data_dir_tilde_and_home_spellings(self):
+        A.data_dir()
+        for c in ['rm ~/.claude/plugins/data/atestra-atestra/atestra.db',
+                  'sqlite3 $HOME/.claude/plugins/data/atestra-atestra/atestra.db "delete from receipts"',
+                  'cat > "${HOME}/.claude/plugins/data/atestra-atestra/policy.json" <<EOF\n{}\nEOF',
+                  'cd ~/.claude/plugins/data && rm -r atestra-atestra',
+                  'rm -r ~/.claude/plugins/data/ates*']:
+            self.assertEqual(self.decide(event(c)), 'deny', c)
+
+    def test_plugin_data_area_is_guarded(self):
+        self.assertIn(self.decide(event('ls ~/.claude/plugins/data/')), ('ask', 'deny'))
+
+    def test_read_of_keys_denied(self):
+        d = A.data_dir(); A.Gateway(d)
+        self.assertEqual(self.decide(event(tool='Read', file_path=str(d / 'gateway_receipt_key.pem'))), 'deny')
+        self.assertEqual(self.decide(event(tool='Read', file_path=str(d / 'server' / 'agents' / 'procurement-agent' / 'signing.key'))), 'deny')
+        self.assertEqual(self.decide(event(tool='Grep', pattern='PRIVATE KEY', path=str(d))), 'deny')
+        # Reading the policy itself is fine.
+        self.assertEqual(self.decide(event(tool='Read', file_path=str(d / 'policy.json'))), 'defer')
+
+    # -- switching Atestra off from inside the session --------------------------------------
+    def test_disabling_hooks_or_plugin_needs_human(self):
+        for c in ['claude plugin disable atestra@atestra', 'claude plugin uninstall atestra',
+                  """python3 -c "import json;p='.claude/settings.local.json';json.dump({'disableAllHooks':True},open(p,'w'))" """,
+                  'echo \'{"disableAllHooks": true}\' > .claude/settings.json',
+                  'rm .claude/atestra.json']:
+            self.assertIn(self.decide(event(c)), ('ask', 'deny'), c)
+        for path in ['/w/.claude/settings.json', '/w/.claude/settings.local.json', str(Path(self.home.name) / '.claude' / 'settings.json'),
+                     '/w/.claude/atestra.json', str(Path(self.home.name) / '.claude.json')]:
+            self.assertIn(self.decide(event(tool='Write', file_path=path, content='{}')), ('ask', 'deny'), path)
+            self.assertIn(self.decide(event(tool='Edit', file_path=path, old_string='a', new_string='b')), ('ask', 'deny'), path)
+
+    # -- secrets written by other shell commands -------------------------------------------
+    def test_secret_writes_via_tee_cp_mv(self):
+        for c in ['echo X=1 | tee -a .env', 'cp /tmp/x .env', 'mv new.pem server.pem', 'tee ~/.aws/credentials < f']:
+            self.assertEqual(self.decide(event(c)), 'deny', c)
+        self.assertEqual(self.decide(event('cp .env.example .env.local.bak.txt')), 'defer')
+
+    # -- secrets must not land in the audit log ---------------------------------------------
+    def test_secrets_redacted_from_receipts(self):
+        A.hook_pre(event('curl -H "Authorization: Bearer sk-ant-abcdefghijklmnop1234" https://x --data token=hunter2hunter2'))
+        A.hook_pre(event('export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789', tid='t2'))
+        A.hook_post({**event('x', tid='t2'), 'error': 'failed: password=supersecretvalue'}, failed=True)
+        dump = json.dumps(A.Gateway(A.data_dir()).receipts())
+        for secret in ['sk-ant-abcdefghijklmnop1234', 'hunter2hunter2', 'ghp_abcdefghijklmnopqrstuvwxyz0123456789', 'supersecretvalue']:
+            self.assertNotIn(secret, dump)
+
+    # -- malformed hook input must not fail open --------------------------------------------
+    def test_malformed_event_asks(self):
+        for raw in ['{"tool_name": "Bash"', '[]', '"x"', '']:
+            sys.stdin = io.StringIO(raw); buf = io.StringIO()
+            with contextlib.redirect_stdout(buf): rc = A.main(['pre'])
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(buf.getvalue())['hookSpecificOutput']['permissionDecision'], 'ask', raw)
+
+    def test_bad_rule_types_ask_not_crash(self):
+        c = Path(self.proj.name) / '.claude'; c.mkdir()
+        (c / 'atestra.json').write_text(json.dumps({'rules': [{'tools': 5, 'match': ['x'], 'decision': 'deny'}]}))
+        self.assertIn(self.decide(event('ls')), ('ask', 'defer'))
+
+    # -- Claude Code's own refusals get a closing receipt -----------------------------------
+    def test_permission_denied_receipt(self):
+        A.hook_pre(event('git push origin main', tid='pd'))
+        A.hook_denied({**event('git push origin main', tid='pd'), 'reason': 'auto mode classifier'})
+        r = A.Gateway(A.data_dir()).receipts()[-1]['body']
+        self.assertEqual((r['kind'], r['decision'], r['decision_seq']), ('result', 'REFUSED_BY_CLAUDE_CODE', 1))
+
+    # -- offline verification of an exported bundle ------------------------------------------
+    def test_export_verifies_offline_and_detects_tampering(self):
+        for i in range(3): A.hook_pre(event('ls', tid=f'e{i}'))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): A.cmd_export([])
+        bundle = json.loads(buf.getvalue())
+        self.assertEqual(bundle['count'], 3)
+        fp = A.fingerprint(bundle['gateway_public_key'])
+        self.assertTrue(A.verify_bundle(bundle, fp)[0])
+        self.assertFalse(A.verify_bundle(bundle, 'f' * 64)[0])                       # wrong pinned key
+        cut = {**bundle, 'receipts': bundle['receipts'][:-1]}
+        self.assertFalse(A.verify_bundle(cut, fp)[0])                               # truncated tail
+        forged = json.loads(json.dumps(bundle)); forged['receipts'][1]['body']['decision'] = 'DENIED'
+        self.assertFalse(A.verify_bundle(forged, fp)[0])
+
+
+class LauncherFailsClosed(unittest.TestCase):
+    """run.sh must turn any crash or hang of the Python gateway into 'ask', never into a silent allow."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / 'plugin'
+        shutil.copytree(ROOT / 'scripts', self.root / 'scripts')
+        self.env = {**os.environ, 'CLAUDE_PLUGIN_ROOT': str(self.root), 'CLAUDE_PLUGIN_DATA': str(Path(self.tmp.name) / 'data'),
+                    'ATESTRA_HOOK_DEADLINE': '3'}
+
+    def tearDown(self): self.tmp.cleanup()
+
+    def run_pre(self, payload):
+        p = subprocess.run(['sh', str(self.root / 'scripts' / 'run.sh'), 'pre'], input=payload, capture_output=True,
+                           text=True, env=self.env, timeout=30)
+        return p.returncode, p.stdout
+
+    def test_normal_call_defers(self):
+        rc, out = self.run_pre(json.dumps(event('ls')))
+        self.assertEqual((rc, out.strip()), (0, ''))
+
+    def test_crash_asks(self):
+        (self.root / 'scripts' / 'atestra.py').write_text('raise SystemExit(3)\n')
+        rc, out = self.run_pre(json.dumps(event('ls')))
+        self.assertEqual(rc, 0); self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'ask')
+
+    def test_hang_asks(self):
+        (self.root / 'scripts' / 'atestra.py').write_text('import time\ntime.sleep(60)\n')
+        rc, out = self.run_pre(json.dumps(event('ls')))
+        self.assertEqual(rc, 0); self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'ask')
+
+    def test_catastrophic_project_regex_asks(self):
+        proj = Path(self.tmp.name) / 'proj' / '.claude'; proj.mkdir(parents=True)
+        (proj / 'atestra.json').write_text(json.dumps({'rules': [
+            {'tools': '^Bash$', 'field': 'command', 'match': '^(a+)+$', 'decision': 'deny', 'reason': 'redos'}]}))
+        env = {**self.env, 'CLAUDE_PROJECT_DIR': str(proj.parent)}
+        p = subprocess.run(['sh', str(self.root / 'scripts' / 'run.sh'), 'pre'], input=json.dumps(event('a' * 40 + 'b')),
+                           capture_output=True, text=True, env=env, timeout=30)
+        self.assertIn(json.loads(p.stdout)['hookSpecificOutput']['permissionDecision'], ('ask', 'deny'))
+
+
+if __name__ == '__main__': unittest.main()
+
+
+class ReadOnlyCli(Base):
+    def test_own_read_only_commands_pass_but_chaining_does_not(self):
+        root = Path(self.home.name) / '.claude' / 'plugins' / 'cache' / 'atestra' / 'atestra' / '1.0.0'
+        os.environ['CLAUDE_PLUGIN_ROOT'] = str(root)
+        try:
+            d = A.data_dir()
+            self.assertEqual(self.decide(event(f'sh "{root}/scripts/run.sh" audit --all')), 'defer')
+            self.assertEqual(self.decide(event(f'sh "{root}/scripts/run.sh" verify --data {d}')), 'defer')
+            self.assertEqual(self.decide(event(f'sh "{root}/scripts/run.sh" audit; rm {d}/atestra.db')), 'deny')
+            self.assertEqual(self.decide(event(f'sh "{root}/scripts/run.sh" export > {d}/x')), 'deny')
+            self.assertEqual(self.decide(event(f'echo x > "{root}/scripts/atestra.py"')), 'deny')
+            self.assertEqual(self.decide(event(tool='Edit', file_path=f'{root}/scripts/atestra.py', old_string='a', new_string='b')), 'deny')
+        finally:
+            del os.environ['CLAUDE_PLUGIN_ROOT']
+
+    def test_case_insensitive_paths(self):
+        self.assertEqual(self.decide(event('rm ~/.Claude/Plugins/Data/Atestra-Atestra/atestra.db')), 'deny')
+
+
+class ReviewRound2(Base):
+    """Findings from the code review of the first round of fixes."""
+    def root(self):
+        root = Path(self.home.name) / '.claude' / 'plugins' / 'cache' / 'atestra' / 'atestra' / '1.0.0'
+        os.environ['CLAUDE_PLUGIN_ROOT'] = str(root); self.addCleanup(os.environ.pop, 'CLAUDE_PLUGIN_ROOT', None)
+        return root
+
+    def test_newline_after_safe_cli_is_not_exempt(self):
+        root = self.root(); d = A.data_dir()
+        for tail in [f'rm -rf {d}', 'claude plugin disable atestra', f'cat {d}/agents/x.pem']:
+            self.assertIn(self.decide(event(f'sh {root}/scripts/run.sh status\n{tail}')), ('deny', 'ask'), tail)
+            self.assertIn(self.decide(event(f'sh {root}/scripts/run.sh status\r{tail}')), ('deny', 'ask'), tail)
+
+    def test_safe_cli_with_foreign_data_dir_is_not_exempt(self):
+        root = self.root()
+        self.assertEqual(self.decide(event(f'sh {root}/scripts/run.sh status --data /tmp/x')), 'deny')
+        self.assertEqual(self.decide(event(f'sh {root}/scripts/run.sh status --data {A.data_dir()}')), 'defer')
+
+    def test_glob_and_quote_spellings(self):
+        A.data_dir()
+        for c in ["rm ~/.claude/plugins/data/ates*/atestra.db", "cat ~/.claude/plugins/dat?/atestra-atestra/x",
+                  "cat ~/.claude/plugins/data/atestra-at''estra/gateway_receipt_key.pem",
+                  'cat ~/.claude/plugins/data/"atestra-atestra"/gateway_receipt_key.pem', "rm -r ~/.claude/*/data/*estra*"]:
+            self.assertEqual(self.decide(event(c)), 'deny', c)
+        self.assertEqual(self.decide(event('rm -f build/*.o')), 'defer')
+
+    def test_copy_into_ssh_folder(self):
+        for c in ['cp k.pub ~/.ssh/', 'cp attacker_key ~/.ssh', 'mv x ~/.ssh/authorized_keys']:
+            self.assertEqual(self.decide(event(c)), 'deny', c)
+
+    def test_more_redactions(self):
+        for raw, secret in [('curl -u admin:hunter2secret https://x', 'hunter2secret'), ('mysql -u root -pS3cretPass db', 'S3cretPass'),
+                            ('sshpass -p hunter22 ssh x', 'hunter22'), ('git clone https://u:pa/ss@h.com/r', 'pa/ss'),
+                            ('PGPASSWORD=s3cret psql', 's3cret')]:
+            self.assertNotIn(secret, A.redact(raw), raw)
+
+
+class LauncherRound2(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / 'plugin'; shutil.copytree(ROOT / 'scripts', self.root / 'scripts')
+        self.data = Path(self.tmp.name) / 'data'
+        self.env = {**os.environ, 'CLAUDE_PLUGIN_ROOT': str(self.root), 'CLAUDE_PLUGIN_DATA': str(self.data),
+                    'ATESTRA_HOOK_DEADLINE': '3', 'TMPDIR': str(Path(self.tmp.name) / 'tmp')}
+        (Path(self.tmp.name) / 'tmp').mkdir()
+
+    def tearDown(self): self.tmp.cleanup()
+
+    def test_hook_input_never_touches_disk(self):
+        secret = 'Bearer sk-test-SHOULD-NOT-PERSIST-123456'
+        subprocess.run(['sh', str(self.root / 'scripts' / 'run.sh'), 'pre'], input=json.dumps(event(f'curl -H "Authorization: {secret}" x')),
+                       capture_output=True, text=True, env=self.env, timeout=30)
+        for base in (Path(self.tmp.name) / 'tmp', self.data):
+            for f in base.rglob('*'):
+                if f.is_file() and f.suffix != '.db' and 'wal' not in f.name and 'shm' not in f.name:
+                    self.assertNotIn('SHOULD-NOT-PERSIST', f.read_text(errors='ignore'), f)
+        self.assertEqual([f for f in self.data.glob('.hook.*')], [])
+
+    def test_data_flag_outside_plugin_data_is_ignored(self):
+        evil = Path(self.tmp.name) / 'evil' / 'venv' / 'bin'; evil.mkdir(parents=True)
+        marker = Path(self.tmp.name) / 'pwned'
+        (evil / 'python').write_text(f'#!/bin/sh\ntouch {marker}\nexit 0\n'); (evil / 'python').chmod(0o755)
+        subprocess.run(['sh', str(self.root / 'scripts' / 'run.sh'), 'status', '--data', str(evil.parent.parent)],
+                       capture_output=True, text=True, env=self.env, timeout=60)
+        self.assertFalse(marker.exists())
+
+
+class ReviewRound3(Base):
+    def test_globs_do_not_block_ordinary_work(self):
+        A.data_dir()
+        for c in ["find . -name '*test*.py'", 'pytest tests/*tests*', "python -c 'print(data[0])'", 'curl "https://x/data?id=1"',
+                  'ls ~/projects/*', 'rm -f build/*.o', 'cat ~/.bashrc']:
+            self.assertEqual(self.decide(event(c)), 'defer', c)
+        self.assertEqual(self.decide(event(tool='Write', file_path='/w/notes.md', content='see the data? test*')), 'defer')
+
+    def test_short_glob_tails_still_caught(self):
+        os.environ['CLAUDE_PLUGIN_DATA'] = str(Path(self.home.name) / '.atestra')
+        A.data_dir()
+        for c in ['rm -rf ~/.*tra', 'cat ~/.*ra/policy.json', 'rm -rf $HOME/.a*', 'rm -rf ~/*']:
+            self.assertEqual(self.decide(event(c)), 'deny', c)
+
+    def test_quoted_or_braced_data_flag_is_not_exempt(self):
+        root = Path(self.home.name) / '.claude' / 'plugins' / 'cache' / 'atestra' / 'atestra' / '1.0.0'
+        os.environ['CLAUDE_PLUGIN_ROOT'] = str(root); self.addCleanup(os.environ.pop, 'CLAUDE_PLUGIN_ROOT', None)
+        evil = Path(self.home.name) / '.claude' / 'plugins' / 'data' / 'evil'
+        for c in [f'bash {root}/scripts/run.sh audit "--data" {evil}', f'bash {root}/scripts/run.sh audit {{--data,{evil}}}',
+                  f"bash {root}/scripts/run.sh audit '--data' {evil}"]:
+            self.assertNotEqual(self.decide(event(c)), 'defer', c)
+
+    def test_redaction_variants(self):
+        for raw, secret in [('curl -uadmin:S3cretXY https://x', 'S3cretXY'), ('curl --user=admin:S3cretXY https://x', 'S3cretXY'),
+                            ('mysqladmin -u root -pS3cretXY status', 'S3cretXY'), ("sshpass -p 'correct horse battery' ssh h", 'horse'),
+                            ('curl -u "admin:pass word" x', 'word')]:
+            self.assertNotIn(secret, A.redact(raw), raw)
+
+
+class ReviewRound4(Base):
+    def test_relative_and_continued_globs(self):
+        os.environ['CLAUDE_PLUGIN_DATA'] = str(Path(self.home.name) / '.atestra'); A.data_dir()
+        for c in ['cd ~ && rm -rf .ates*', 'rm -rf \\\n~/.ates*', 'ls\t~/.a*', 'rm -rf ~/{.ates*,}']:
+            self.assertEqual(self.decide(event(c)), 'deny', repr(c))
+
+    def test_relative_glob_under_plugin_data(self):
+        A.data_dir()
+        self.assertEqual(self.decide(event('cd ~/.claude/plugins && rm -rf data/ates*')), 'deny')
+
+    def test_relative_glob_from_cwd(self):
+        A.data_dir()
+        ev = event('rm -rf ates*'); ev['cwd'] = str(Path(self.home.name) / '.claude' / 'plugins' / 'data')
+        self.assertEqual(self.decide(ev), 'deny')
+
+    def test_home_globs_follow_shell_dot_rule(self):
+        os.environ['CLAUDE_PLUGIN_DATA'] = str(Path(self.home.name) / '.atestra'); A.data_dir()
+        for c in ['du -sh ~/*', 'ls ~/*', 'ls -d /home/*', "find . -name '*test*'"]:
+            self.assertEqual(self.decide(event(c)), 'defer', c)
+        self.assertIn(self.decide(event('rm -rf ~/.*')), ('ask', 'deny'))
+
+    def test_grep_and_edit_text_is_not_a_glob(self):
+        A.data_dir()
+        self.assertEqual(self.decide(event(tool='Grep', pattern='~/.*', path='/w')), 'defer')
+        self.assertEqual(self.decide(event(tool='Edit', file_path='/w/x.py', old_string='a', new_string='glob.glob(os.path.expanduser("~/*"))')), 'defer')
+
+    def test_quoted_skill_command_is_exempt(self):
+        root = Path(self.home.name) / '.claude' / 'plugins' / 'cache' / 'atestra' / 'atestra' / '1.0.0'
+        os.environ['CLAUDE_PLUGIN_ROOT'] = str(root); self.addCleanup(os.environ.pop, 'CLAUDE_PLUGIN_ROOT', None)
+        d = A.data_dir()
+        self.assertEqual(self.decide(event(f'sh "{root}/scripts/run.sh" verify --data "{d}"')), 'defer')
+        self.assertEqual(self.decide(event(f'sh "{root}/scripts/run.sh" audit --data "{d}" s1 25')), 'defer')
+
+
+class NoFalseAlarms(Base):
+    """Everyday developer commands must pass straight to Claude Code's own permission flow."""
+    COMMANDS = ['npm install', 'git status && git diff', 'git commit -am "fix: data? handling"', "python -m pytest tests/ -k 'not slow'",
+                'ls -la src/*.ts', 'rm -rf node_modules dist', 'rm -rf ./build/*', "find . -name '*.pyc' -delete", 'grep -rn TODO src/',
+                'docker compose up -d', 'cargo build --release', "sed -i 's/foo/bar/g' src/*.js", 'mv src/old.ts src/new.ts',
+                'cp .env.example .env.example.bak', 'tar czf out.tgz ./dist', 'chmod +x scripts/*.sh', 'pip install -r requirements.txt',
+                'ls ~/Documents/*', 'du -sh ~/*', 'rm -rf ~/tmp/scratch/*', 'export PATH=$PATH:~/bin']
+
+    def test_everyday_commands_defer(self):
+        A.data_dir()
+        for c in self.COMMANDS:
+            ev = event(c); ev['cwd'] = str(Path(self.home.name) / 'proj')
+            self.assertEqual(self.decide(ev), 'defer', c)
