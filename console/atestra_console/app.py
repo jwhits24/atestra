@@ -324,7 +324,7 @@ class Console:
 <tr><th>Last refresh</th><td>{h(when(self.index.loaded_at))}</td></tr>
 </tbody></table>
 <h2>Point your machines at this storage</h2>
-<p>Add these options to the Atestra entry in your Claude Code managed settings (see <a href="https://github.com/jwhits24/atestra/blob/main/docs/ADMIN.md">the admin guide</a>). Use a credential that can only write new objects; never the console's own identity.</p>
+<p>Add these options to the Atestra entry in your Claude Code managed settings (see <a href="https://github.com/jwhits24/atestra/blob/main/admin/REPORTING.md">the admin guide</a>). Use a credential that can only write new objects; never the console's own identity.</p>
 <pre>{h(snippet)}</pre>
 <p>Record the policy key fingerprint above somewhere this console can't change. Anyone can then check a policy file with <code>python -m atestra_console verify-policy policy.json --fingerprint &lt;fingerprint&gt;</code>.</p>'''
         return self.ok('Settings', body, user, role, '/settings')

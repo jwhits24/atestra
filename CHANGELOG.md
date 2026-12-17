@@ -1,10 +1,24 @@
 # Changelog
 
-## Unreleased: admin console 0.1.0
+## Unreleased
+
+### Admin console 0.1.0
 
 - New self-hosted admin console (`console/`): reads machines' signed backups from your own S3, Cloud Storage, Azure Blob or folder; verifies each machine's chain end to end; flags broken, restarted (new key) and stale machines; audit log with CSV export; signs organisation policy with AWS KMS, Cloud KMS or Key Vault and keeps every version; emergency stop; evidence pack with a control index; admin activity log; admin and auditor roles. Server-rendered pages with no scripts and a strict Content-Security-Policy. 22 tests.
 - Deploy templates (`deploy/`): AWS CloudFormation (Fargate, internal ALB with OIDC, S3 Object Lock, KMS), Azure Bicep (internal Container Apps with Entra ID, immutable Blob, Key Vault), Google Cloud Terraform (Cloud Run with IAP, retention-locked bucket, Cloud KMS), and Docker Compose with oauth2-proxy.
 - `Console` workflow: tests, template validation, and a multi-arch image published to ghcr.io on `console-v*` tags.
+
+### Log delivery
+
+Log delivery: cloud backups, daily reports and a real-time action log, configurable for a whole organization.
+
+- Backups of the receipt log to S3-compatible storage (AWS, Google Cloud Storage, R2, B2, Wasabi, MinIO), Azure Blob Storage or any folder. Each upload is a signed `atestra-segment-v1` that links to the previous one; `verify-export` now takes a folder of segments and fails on a missing, reordered or edited file. Optional S3 Object Lock retention. SigV4 signing uses only the standard library and is checked against botocore in the tests.
+- Reports by email and/or Slack (daily by default) with decisions, denials and approval requests, chain status, backup health and a signed checkpoint. An invalid chain sends an alert at once.
+- Real-time log of denials and approval requests (or every call) to Slack seconds after the call, and optionally batched email.
+- Settings come from plugin options (`userConfig`), so an admin can set them for everyone in managed settings `pluginConfigs`, or from `delivery-setup` run in a terminal. New `admin/REPORTING.md` for organization rollout.
+- Each backup, report and alert is written to the receipt chain as a `delivery` receipt. Secrets are kept out of receipts, reports and error messages.
+- Guard: Claude's tools can't read `delivery-secrets.json` or Claude Code's credential store; reading managed settings asks first while delivery options are set; `delivery-now` asks first.
+- New `/atestra:report` skill. 23 new tests (80 hook tests in total) against local S3, Azure, SMTP and Slack stand-ins.
 
 ## 1.0.0 — 2026-12-17
 

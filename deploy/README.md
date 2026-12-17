@@ -29,7 +29,7 @@ Every cloud template follows the same design:
 After deploying:
 
 1. Open the console and check **Settings**: it shows the storage, the policy key fingerprint and the managed-settings options for your machines. Write the fingerprint down somewhere the console can't change.
-2. Create the machines' write-only credential (each template's README says how) and add the backup options to Atestra's entry in your Claude Code managed settings ([admin guide](../docs/ADMIN.md)).
+2. Create the machines' write-only credential (each template's README says how) and add the backup options to Atestra's entry in your Claude Code managed settings ([admin guide](../admin/REPORTING.md)).
 3. Publish an organisation policy from **Policy**, download `policy.json`, and have your MDM install it at `/Library/Application Support/Atestra/policy.json` (macOS) or `/etc/atestra/policy.json` (Linux).
 
 Atestra supports evidence for ISO/IEC 42001 and EU AI Act controls. Deploying it doesn't by itself make an organisation compliant with either.
