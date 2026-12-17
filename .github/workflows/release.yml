@@ -81,5 +81,14 @@ jobs:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
           gh release view "v$V" >/dev/null
+          # Only attach a zip built from the commit the tag points to (a reused version or a
+          # hand-made tag on another commit keeps its existing assets).
+          refs=$(git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/v$V" "refs/tags/v$V^{}")
+          tagged=$(printf '%s\n' "$refs" | awk '$2 ~ /\^\{\}$/ {print $1}')
+          [ -n "$tagged" ] || tagged=$(printf '%s\n' "$refs" | awk 'NR==1{print $1}')
+          built=$(git rev-parse HEAD)
+          if [ "$tagged" != "$built" ]; then
+            echo "::warning::v$V points to $tagged, but this zip was built from $built; not uploading"; exit 0
+          fi
           cp "$BUNDLE" "$ZIP.intoto.jsonl"
           gh release upload "v$V" "$ZIP" "$ZIP.sha256" "$ZIP.intoto.jsonl" --clobber
