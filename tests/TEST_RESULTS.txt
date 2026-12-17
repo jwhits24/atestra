@@ -1,0 +1,17 @@
+test_ask (test_atestra.Tests.test_ask) ... ok
+test_cli_pre_fails_to_ask_not_allow (test_atestra.Tests.test_cli_pre_fails_to_ask_not_allow) ... ok
+test_default_denies (test_atestra.Tests.test_default_denies) ... ok
+test_failure_receipt_and_mcp_summary (test_atestra.Tests.test_failure_receipt_and_mcp_summary) ... ok
+test_kill_switch (test_atestra.Tests.test_kill_switch) ... ok
+test_parallel_tool_calls_keep_chain_contiguous (test_atestra.Tests.test_parallel_tool_calls_keep_chain_contiguous) ... ok
+test_project_can_only_restrict (test_atestra.Tests.test_project_can_only_restrict) ... ok
+test_replay_and_impersonation (test_atestra.Tests.test_replay_and_impersonation) ... ok
+test_result_bound_to_decision (test_atestra.Tests.test_result_bound_to_decision) ... ok
+test_self_protection (test_atestra.Tests.test_self_protection) ... ok
+test_session_cap (test_atestra.Tests.test_session_cap) ... ok
+test_tamper_detected (test_atestra.Tests.test_tamper_detected) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.532s
+
+OK

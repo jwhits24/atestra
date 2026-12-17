@@ -1,2 +1,68 @@
-# atestra
-Verifiable authority for AI agents
+# Atestra for Claude Code
+
+[![CI](https://github.com/jwhits24/atestra/actions/workflows/ci.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/ci.yml) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status: research prototype](https://img.shields.io/badge/status-research%20prototype-orange)
+
+Verifiable authority for your coding agent. Atestra puts an authorization gateway in front of every tool call Claude Code makes:
+
+1. The call (tool name, exact arguments) becomes a challenge-bound action signed by the session's agent key.
+2. The gateway checks the signature, a single-use 60-second nonce, revocation, and a policy the agent is not allowed to edit.
+3. The decision (ALLOWED, DENIED, or sent to you for approval) is written as an ECDSA P-256 signed, hash-linked receipt.
+4. After the tool runs, a second receipt binds the SHA-256 of its result.
+
+Atestra only ever narrows what Claude can do. An ALLOWED call still goes through Claude Code's normal permission prompts.
+
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add https://atestra.io/marketplace.json
+/plugin install atestra@atestra
+```
+
+Then restart Claude Code (or run `/reload-plugins`). Works in Claude Code and Cowork (hooks don't run in claude.ai chat). Requires Python 3.9+, which macOS and most Linux systems already have.
+
+## Try it with mock procurement tools
+
+The plugin adds an `atestra` MCP server with mock procurement tools (`list_vendors`, `list_purchase_orders`, `create_purchase_order`, `cancel_purchase_order`, `atestra_status`). Each call is signed by the agent, checked by a gateway that runs as its own process over mutual TLS, and written to a signed receipt. Only the gateway can reach the mock procurement service. Try asking Claude:
+
+> List our vendors, then order $300 of laptop docks from approved-supplier, $100 of gift cards from unvetted-traders, and $9,000 of servers.
+
+One order goes through and two are denied with reasons. Nothing real is purchased. In Claude Code the tools appear as `mcp__plugin_atestra_atestra__<tool>`. The MCP tools need Python 3.10+; the hooks work on 3.9+.
+
+## Commands
+
+- `/atestra:audit` shows this session's receipts and whether the chain verifies.
+- `/atestra:verify` checks every receipt signature and hash link across all sessions.
+- `/atestra:policy` shows the active policy and how to change it.
+- `/atestra:status` shows setup state and the kill switch.
+
+## Default policy
+
+Denied: recursive delete of `/` or `~`, piping a download into a shell, force pushes, raw disk writes, writes to `.env`, keys and cloud credentials (by the file tools or by shell redirection), and any attempt to touch Atestra's own policy, keys or receipts. Sent to you for approval: `git push`, package publishes, `terraform apply/destroy`, `kubectl apply/delete`, production deploys, and anything that reads or touches private keys or cloud credentials. Reading `.env` is allowed.
+
+Edit `policy.json` in the plugin data folder (path shown by `/atestra:policy`). A repository can add deny or ask rules in `.claude/atestra.json`; it can never loosen your policy. Set `"revoked": true` to deny every tool call.
+
+## What it runs, stores and sends
+
+- **Runs:** `scripts/run.sh` (a POSIX shell launcher) and `scripts/atestra.py` (readable Python, the whole gateway) on every tool call, as PreToolUse and PostToolUse hooks. Typical overhead is a fraction of a second per call.
+- **Runs, for the MCP tools:** `server/atestra_mcp.py` (stdio MCP server), which starts the gateway (`server/service.py`) and the mock procurement service (`server/downstream.py`) as two local processes on random localhost ports with mutual TLS, and stops them when it exits.
+- **Installs:** at session start, if no suitable Python is found, it creates a venv in the plugin data folder (`${CLAUDE_PLUGIN_DATA}/venv`) and runs `pip install cryptography==50.0.2`, then `pip install "mcp>=2.3,<3"` for the MCP tools, from PyPI (pypi.org, files.pythonhosted.org). That is the only network access the plugin makes. The MCP services listen on localhost only.
+- **Stores, locally only:** the MCP gateway's local PKI, registry, receipts and mock orders under `${CLAUDE_PLUGIN_DATA}/server/`; `policy.json`, a gateway receipt-signing key, one agent key per Claude Code session (PEM, file mode 0600), and `atestra.db` (SQLite) holding receipts. Receipts include the tool name, a short summary of its input (the command or file path), the SHA-256 of the full input, and the SHA-256 of the tool's result. Full file contents and tool output are not stored.
+- **Sends:** nothing. No telemetry, no accounts, no remote services. Your audit log never leaves your machine unless you export it with `sh scripts/run.sh export`.
+
+## Roadmap
+
+Atestra is an open research project, not a product. Where it's headed, roughly in order:
+
+1. **Isolation.** Run the hook gateway as its own process (as the MCP gateway already does) under a separate OS user, so Claude's shell can't reach its keys.
+2. **Hardware-held keys.** Validate TPM-backed signing on real Linux hardware, with proper key certification. Until that's tested, nothing here claims hardware assurance.
+3. **More agents.** The same gateway in front of other agents and real MCP servers, not just Claude Code.
+4. **Human approvals and an audit console** for enrolment, revocation and evidence export.
+5. **Independent adversarial review.**
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## What this is and isn't
+
+Atestra is an open-source research prototype (Apache-2.0). In this plugin the agent signer and the gateway run on the same machine as the same user with software keys (`software_demo_only`). That demonstrates the protocol, enforced policy and tamper-evident audit trail; it is not a process isolation boundary, it makes no hardware (TPM) claim, and it has not had a security audit. Pattern rules catch obvious cases, not every way to express a command. Don't rely on it as your only safeguard.

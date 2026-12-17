@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install dependencies
+        run: python -m pip install "cryptography==50.0.2" "mcp>=2.3,<3"
+      - name: Hook gateway tests
+        run: python -m unittest discover -s tests -v
+      - name: MCP gateway end-to-end tests
+        run: python -m unittest discover -s server/tests -v
+      - name: Shell syntax
+        run: sh -n scripts/run.sh
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate plugin manifest
+        run: npx --yes @anthropic-ai/claude-code plugin validate .
