@@ -491,7 +491,7 @@ class MainFindingTests(unittest.TestCase):
     def test_truncated_listing_never_auto_approves(self):
         from atestra_console import index as index_mod
         evil = gateway_with(); write_segment(self.dir, 'new@pc', evil, evil.segment(1, NOW))      # attacker's key, listed first
-        real = gateway_with(); p = write_segment(self.dir, 'new@pc', real, real.segment(1, NOW))
+        real = gateway_with(); write_segment(self.dir, 'new@pc', real, real.segment(1, NOW))
         old = index_mod.MAX_TRACKED_FILES
         try:
             index_mod.MAX_TRACKED_FILES = 1                     # the second key folder falls past the cutoff
