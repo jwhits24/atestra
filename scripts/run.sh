@@ -27,13 +27,14 @@ VENV="$DATA/venv"
 # Never run Python from the user's project folder: `python -c` and `-m` import from the current
 # directory, so a repository could plant a module (cryptography.py, encodings/...) that runs on our
 # probes. Remember the project, move somewhere neutral, and run every Python isolated (-I).
+ATESTRA_CALLER_CWD="$(pwd)"; export ATESTRA_CALLER_CWD   # so verify-export can take relative paths
 : "${CLAUDE_PROJECT_DIR:=$(pwd)}"; export CLAUDE_PROJECT_DIR
 cd / || exit 0
 MCP_SPEC="mcp==2.3.0"
 CRYPTO_SPEC="cryptography==51.0.1"
 
 ask() {  # never silently allow: if Atestra can't run, the human decides
-  { [ "$MODE" = "post" ] || [ "$MODE" = "post-failure" ] || [ "$MODE" = "denied" ]; } && exit 0
+  { [ "$MODE" = "post" ] || [ "$MODE" = "post-failure" ] || [ "$MODE" = "denied" ] || [ "$MODE" = "delivery-due" ]; } && exit 0
   [ "$MODE" != "pre" ] && { echo "Atestra is not ready: $1."; exit 0; }
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Atestra is not ready (%s), so it is asking you instead. Run /atestra:status for details."}}\n' "$1"
   exit 0
@@ -98,6 +99,18 @@ if [ "$MODE" = "setup" ]; then
 fi
 
 [ -n "$PY" ] || ask "Python 3.9+ with the cryptography package was not found; it is installed automatically at session start"
+# Cloud backups, reports and the real-time log (only when set up). Detached, so a slow network never
+# holds up a tool call or a session; outcomes go to the receipt chain and to delivery.log.
+delivery_on() {
+  [ -n "$CLAUDE_PLUGIN_OPTION_REPORT_EMAIL_TO$CLAUDE_PLUGIN_OPTION_SLACK_WEBHOOK_URL" ] && return 0
+  [ -n "$CLAUDE_PLUGIN_OPTION_BACKUP_TYPE" ] && [ "$CLAUDE_PLUGIN_OPTION_BACKUP_TYPE" != "none" ] && return 0
+  [ -f "$DATA/delivery.json" ]
+}
+spawn_delivery() {
+  # Fully detached from the hook: no stdin, stdout or stderr shared with Claude Code, so it can never
+  # delay a PreToolUse decision or add to its output, and it runs from / under -I like every other call.
+  ( cd / && nohup "$PY" -I "$ROOT/scripts/atestra.py" delivery-due </dev/null >>"$DATA/delivery.log" 2>&1 & ) </dev/null >/dev/null 2>&1
+}
 if [ "$MODE" = "pre" ]; then
   # Fail closed. Claude Code lets a tool call through when a PreToolUse hook crashes or times out
   # (unless the CLI honours "onFailure": "block"), so the gateway runs under a watchdog here and any
@@ -125,6 +138,14 @@ if [ "$MODE" = "pre" ]; then
     grep -q '"permissionDecision"' "$T" || ask "the gateway returned unreadable output"
     cat "$T"
   fi
+  # Real-time log: after a denial or approval request (or any call, at level "all"), send it now.
+  if delivery_on && { [ -s "$T" ] || [ "$CLAUDE_PLUGIN_OPTION_REALTIME_EVENTS" = "all" ] || [ -f "$DATA/.realtime-all" ] || [ -f "$DATA/.delivery-request" ]; }; then
+    spawn_delivery
+  fi
+  exit 0
+fi
+if [ "$MODE" = "delivery-due" ]; then
+  delivery_on && spawn_delivery
   exit 0
 fi
 if [ "$MODE" = "post" ] || [ "$MODE" = "post-failure" ] || [ "$MODE" = "denied" ]; then

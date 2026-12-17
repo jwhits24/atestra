@@ -1,4 +1,4 @@
-Atestra 1.0.1 test run 2026-12-17T16:24:44Z, Python 3.13.18, venv with cryptography 51.0.1 and mcp 2.3.0
+Atestra 1.1.0 test run 2026-12-17T16:27:37Z, Python 3.13.18, venv with cryptography 51.0.1 and mcp 2.3.0
 test_bad_rule_types_ask_not_crash (test_adversarial.Adv.test_bad_rule_types_ask_not_crash) ... ok
 test_data_dir_tilde_and_home_spellings (test_adversarial.Adv.test_data_dir_tilde_and_home_spellings) ... ok
 test_disabling_hooks_or_plugin_needs_human (test_adversarial.Adv.test_disabling_hooks_or_plugin_needs_human) ... ok
@@ -67,11 +67,65 @@ test_result_bound_to_decision (test_atestra.Tests.test_result_bound_to_decision)
 test_self_protection (test_atestra.Tests.test_self_protection) ... ok
 test_session_cap (test_atestra.Tests.test_session_cap) ... ok
 test_tamper_detected (test_atestra.Tests.test_tamper_detected) ... ok
+test_azure_put_and_failed_upload_hides_sas (test_delivery.Backups.test_azure_put_and_failed_upload_hides_sas) ... ok
+test_folder_backup_is_incremental_and_verifies_offline (test_delivery.Backups.test_folder_backup_is_incremental_and_verifies_offline) ... ok
+test_https_required_for_remote_endpoints (test_delivery.Backups.test_https_required_for_remote_endpoints) ... ok
+test_s3_put_is_signed_and_carries_object_lock (test_delivery.Backups.test_s3_put_is_signed_and_carries_object_lock) ... ok
+test_schedule_skips_until_due (test_delivery.Backups.test_schedule_skips_until_due) ... ok
+test_sigv4_matches_botocore (test_delivery.Backups.test_sigv4_matches_botocore) ... skipped 'botocore not installed'
+test_credential_store_by_bare_name_or_wildcard (test_delivery.Guard.test_credential_store_by_bare_name_or_wildcard) ... ok
+test_managed_settings_by_wildcard_asks (test_delivery.Guard.test_managed_settings_by_wildcard_asks) ... ok
+test_managed_settings_reads_need_approval_when_options_are_set (test_delivery.Guard.test_managed_settings_reads_need_approval_when_options_are_set) ... ok
+test_recursive_search_above_credentials_asks (test_delivery.Guard.test_recursive_search_above_credentials_asks) ... ok
+test_recursive_search_through_wildcard_or_bare_cd_asks (test_delivery.Guard.test_recursive_search_through_wildcard_or_bare_cd_asks) ... ok
+test_secrets_file_and_credential_store_are_off_limits (test_delivery.Guard.test_secrets_file_and_credential_store_are_off_limits) ... ok
+test_setup_refuses_without_a_terminal (test_delivery.Guard.test_setup_refuses_without_a_terminal) ... ok
+test_skill_commands (test_delivery.Guard.test_skill_commands) ... ok
+test_managed_options_build_config (test_delivery.Options.test_managed_options_build_config) ... ok
+test_option_defaults_alone_mean_off (test_delivery.Options.test_option_defaults_alone_mean_off) ... ok
+test_options_win_over_local_file (test_delivery.Options.test_options_win_over_local_file) ... ok
+test_request_flag_from_skill_is_picked_up_by_hooks (test_delivery.Options.test_request_flag_from_skill_is_picked_up_by_hooks) ... ok
+test_backup_folder_gets_readable_copies_and_still_verifies (test_delivery.Readable.test_backup_folder_gets_readable_copies_and_still_verifies) ... ok
+test_csv_keeps_formulas_as_text (test_delivery.Readable.test_csv_keeps_formulas_as_text) ... ok
+test_details_off_reaches_the_attachments (test_delivery.Readable.test_details_off_reaches_the_attachments) ... /usr/local/lib/python3.13/email/_header_value_parser.py:927: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb4421d7100>
+  return list(self.defects)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/usr/local/lib/python3.13/email/_header_value_parser.py:927: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb442553f10>
+  return list(self.defects)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_email_carries_html_report_and_csv (test_delivery.Readable.test_email_carries_html_report_and_csv) ... ok
+test_failed_readable_copy_keeps_the_backup (test_delivery.Readable.test_failed_readable_copy_keeps_the_backup) ... ok
+test_readable_copies_can_be_turned_off (test_delivery.Readable.test_readable_copies_can_be_turned_off) ... ok
+test_s3_readable_copies_have_their_own_content_type (test_delivery.Readable.test_s3_readable_copies_have_their_own_content_type) ... ok
+test_details_off_hides_commands (test_delivery.Reports.test_details_off_hides_commands) ... ok
+test_email_report_has_denials_and_signed_checkpoint (test_delivery.Reports.test_email_report_has_denials_and_signed_checkpoint) ... ok
+test_failed_email_is_recorded_without_password (test_delivery.Reports.test_failed_email_is_recorded_without_password) ... ok
+test_failed_email_keeps_attachment_cursor (test_delivery.Reports.test_failed_email_keeps_attachment_cursor) ... ok
+test_first_daily_report_waits_for_the_period (test_delivery.Reports.test_first_daily_report_waits_for_the_period) ... ok
+test_invalid_chain_sends_alert_once (test_delivery.Reports.test_invalid_chain_sends_alert_once) ... ok
+test_on_demand_sends_are_rate_limited (test_delivery.Reports.test_on_demand_sends_are_rate_limited) ... ok
+test_realtime_email_is_batched (test_delivery.Reports.test_realtime_email_is_batched) ... ok
+test_slack_report_and_realtime (test_delivery.Reports.test_slack_report_and_realtime) ... ok
+test_empty_segment_is_valid (test_delivery.Segments.test_empty_segment_is_valid) ... ok
+test_segments_chain_and_detect_gaps (test_delivery.Segments.test_segments_chain_and_detect_gaps) ... ok
 
 ----------------------------------------------------------------------
-Ran 67 tests in 11.531s
+Ran 103 tests in 17.226s
 
-OK
+OK (skipped=1)
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=5, family=2, type=1, proto=0, laddr=('127.0.0.1', 52659)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=6, family=2, type=1, proto=0, laddr=('127.0.0.1', 53231)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=10, family=2, type=1, proto=0, laddr=('127.0.0.1', 44873)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=11, family=2, type=1, proto=0, laddr=('127.0.0.1', 58199)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=12, family=2, type=1, proto=0, laddr=('127.0.0.1', 39423)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=13, family=2, type=1, proto=0, laddr=('127.0.0.1', 47285)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=14, family=2, type=1, proto=0, laddr=('127.0.0.1', 50679)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=9, family=2, type=1, proto=0, laddr=('127.0.0.1', 34409)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=16, family=2, type=1, proto=0, laddr=('127.0.0.1', 46713)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=15, family=2, type=1, proto=0, laddr=('127.0.0.1', 47071)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=0, laddr=('127.0.0.1', 56027)>
+<sys>:0: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=0, laddr=('127.0.0.1', 46361)>
 test_daily_limit_via_mcp (test_mcp.MCPTests.test_daily_limit_via_mcp) ... ok
 test_plugin_mode_starts_and_stops_its_own_services (test_mcp.MCPTests.test_plugin_mode_starts_and_stops_its_own_services) ... ok
 test_scenario_against_running_services (test_mcp.MCPTests.test_scenario_against_running_services) ... MCP tools offered to the agent: list_vendors, list_purchase_orders, create_purchase_order, cancel_purchase_order, atestra_status 
@@ -79,7 +133,7 @@ test_scenario_against_running_services (test_mcp.MCPTests.test_scenario_against_
 OK     list_vendors
          {"vendors": ["approved-supplier", "northwind-office", "unvetted-traders", "shell-company-llc"]}
 OK     create_purchase_order approved-supplier $350.00
-         {"order_id": "PO-18A1DC47", "status": "open", "vendor": "approved-supplier", "amount_cents": 35000, "note": "mock only, no money moved"}
+         {"order_id": "PO-17120126", "status": "open", "vendor": "approved-supplier", "amount_cents": 35000, "note": "mock only, no money moved"}
 ERROR  create_purchase_order unvetted-traders $100.00 (vendor not approved)
          Error executing tool create_purchase_order: Denied by Atestra gateway: vendor not approved (receipt #5)
 ERROR  create_purchase_order approved-supplier $9,000.00 (over the $5,000 per-order limit)
@@ -87,7 +141,7 @@ ERROR  create_purchase_order approved-supplier $9,000.00 (over the $5,000 per-or
 ERROR  cancel_purchase_order (tool not in policy)
          Error executing tool cancel_purchase_order: Denied by Atestra gateway: tool not permitted (receipt #7)
 OK     list_purchase_orders
-         {"purchase_orders": [{"order_id": "PO-18A1DC47", "vendor": "approved-supplier", "amount_cents": 35000, "description": "Laptop docks", "status": "open"}]}
+         {"purchase_orders": [{"order_id": "PO-17120126", "vendor": "approved-supplier", "amount_cents": 35000, "description": "Laptop docks", "status": "open"}]}
 
 Now acting as a compromised agent that holds the agent key and certificate:
   Replay of a signed request: first HTTP 200, replay HTTP 403 invalid, expired or replayed challenge
@@ -98,7 +152,7 @@ Receipt chain: 11 signed receipts, verifies: True
 ok
 
 ----------------------------------------------------------------------
-Ran 3 tests in 4.879s
+Ran 3 tests in 4.696s
 
 OK
 run.sh syntax OK (dash)

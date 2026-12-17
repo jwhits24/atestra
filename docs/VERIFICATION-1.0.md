@@ -6,7 +6,7 @@ Date: 2026-12-17. Scope: the Claude Code plugin in this repository (hook gateway
 
 | Check | Result |
 | :- | :- |
-| Unit and adversarial tests (`tests/`) | 67 pass (1.0.1) |
+| Unit and adversarial tests (`tests/`) | 102 pass, 1 skipped when botocore is absent (1.1.0) |
 | MCP end-to-end tests (`server/tests/`), separate gateway and mock service over mutual TLS | 3 pass |
 | `claude plugin validate .` on Claude Code 2.1.144 and 2.1.351 | Pass on both |
 | Install from a local marketplace on 2.1.144 and 2.1.351 | Installs and enables on both |
@@ -45,11 +45,11 @@ Full output: [tests/TEST_RESULTS.txt](../tests/TEST_RESULTS.txt).
 | Vercel security scan: launcher start-up probes imported Python modules from the project folder (code execution when a session starts in a hostile repo) | High | Launcher runs from `/` with `python -I`; test plants modules and checks none run |
 | Vercel security scan: many relative `cd` steps made path checking exponential | Medium | One working folder tracked; test checks 60 relative `cd` steps finish quickly |
 | 1.0 review: `ATESTRA_ORG_POLICY` could replace an admin-installed org policy | Medium | Installed file always wins |
-| 1.0.1, Vercel security scan: escaped quotes in a quoted password left its tail unmasked | Medium | Quoted values parsed with escapes and unclosed quotes |
-| 1.0.1, Vercel security scan: a backslash-newline inside a password left its tail unmasked | Medium | Line continuations joined before masking, respecting backslash parity (a second scan finding on the first fix); randomised test against bash's double-quote rules |
-| 1.0.1, Vercel security scan: a newline inside an earlier quoted argument hid a later `mysql -p` password | Medium | Shell-accurate argument splitting before masking; 3,000 random commands checked against real bash |
-| 1.0.1, Vercel security scan: `cd` after the first 4,096 words was ignored | Medium | Longer commands with a wildcard ask a person |
-| 1.0.1, Vercel security scan: `cd` in a subshell made the guard track the wrong folder | Medium | Every possible folder kept; unknown `cd` targets before a destructive wildcard ask |
+| 1.1.0, Vercel security scan: escaped quotes in a quoted password left its tail unmasked | Medium | Quoted values parsed with escapes and unclosed quotes |
+| 1.1.0, Vercel security scan: a backslash-newline inside a password left its tail unmasked | Medium | Line continuations joined before masking, respecting backslash parity (a second scan finding on the first fix); randomised test against bash's double-quote rules |
+| 1.1.0, Vercel security scan: a newline inside an earlier quoted argument hid a later `mysql -p` password | Medium | Shell-accurate argument splitting before masking; 3,000 random commands checked against real bash |
+| 1.1.0, Vercel security scan: `cd` after the first 4,096 words was ignored | Medium | Longer commands with a wildcard ask a person |
+| 1.1.0, Vercel security scan: `cd` in a subshell made the guard track the wrong folder | Medium | Every possible folder kept; unknown `cd` targets before a destructive wildcard ask |
 
 ## Known limits (not fixed in 1.0)
 
