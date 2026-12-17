@@ -22,7 +22,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 AUDIENCE = 'atestra-claude-code-v1'
 ASSURANCE = 'software_demo_only'
 CHALLENGE_TTL = 60
@@ -303,11 +303,13 @@ def protected_spellings(d):
                     out |= {rel, '~/' + rel, '$HOME/' + rel, '${HOME}/' + rel}
     return {o.lower() for o in out if len(o) > 3}
 
-_SAFE_CLI = re.compile(r'^[ \t]*(?:sh|bash)[ \t]+"?([^"\s;&|`$()<>*?]+)/scripts/run\.sh"?[ \t]+(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status)'
+_SAFE_CMDS = '(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status|update-check)'
+_SAFE_CLI = re.compile(r'^[ \t]*(?:sh|bash)[ \t]+"?([^"\s;&|`$()<>*?]+)/scripts/run\.sh"?[ \t]+' + _SAFE_CMDS +
                        r'((?:[ \t]+(?:"[^"\r\n;&|`$()<>*?]*"|[^\s"\'\\;&|`$()<>*?]+))*)[ \t]*$')
 
 # Sends the log to destinations the user configured. Allowed to name Atestra's folders, but a person approves it.
-_SEND_CLI = re.compile(_SAFE_CLI.pattern.replace('(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status)', '(?:delivery-now|delivery-request)'))
+_SEND_CLI = re.compile(_SAFE_CLI.pattern.replace(_SAFE_CMDS, '(?:delivery-now|delivery-request)', 1))
+assert '(?:delivery-now|delivery-request)' in _SEND_CLI.pattern
 
 def is_read_only_cli(cmd, pattern=_SAFE_CLI):
     """Atestra's own read-only commands (what the /atestra skills run) may name its folders."""
@@ -823,6 +825,53 @@ def cmd_status_json(args):
                       'session_counts': counts, 'recent': recent, 'policy_sha256': sha256_hex(canonical(gw.policy))[:12],
                       'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE}))
 
+UPDATE_URL = 'https://raw.githubusercontent.com/jwhits24/atestra/main/.claude-plugin/plugin.json'
+PYPI_URL = 'https://pypi.org/pypi'
+
+def _vkey(v):
+    return tuple(int(x) if x.isdigit() else -1 for x in re.split(r'[.+-]', str(v)))
+
+def _get_json(url, timeout=8):
+    import urllib.request
+    req = urllib.request.Request(url, headers={'Accept': 'application/json', 'User-Agent': f'atestra/{VERSION}'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+def update_report(fetch=_get_json, installed=None):
+    """Read-only: newest published Atestra version, and PyPI advisories against the packages this Python has."""
+    from importlib.metadata import version as pkg_version, PackageNotFoundError
+    rep = {'installed': VERSION, 'latest': None, 'update_available': False, 'packages': [], 'errors': []}
+    try:
+        rep['latest'] = str(fetch(UPDATE_URL)['version'])
+        rep['update_available'] = _vkey(rep['latest']) > _vkey(VERSION)
+    except Exception as e:
+        rep['errors'].append(f'could not read the latest Atestra version: {type(e).__name__}')
+    for name in ('cryptography', 'mcp'):
+        try: have = installed[name] if installed is not None else pkg_version(name)
+        except (KeyError, PackageNotFoundError): continue
+        if not have: continue
+        entry = {'name': name, 'version': have, 'advisories': []}
+        try:
+            vulns = fetch(f'{PYPI_URL}/{name}/{have}/json').get('vulnerabilities') or []
+            entry['advisories'] = [{'id': v.get('id'), 'fixed_in': v.get('fixed_in') or []} for v in vulns if not v.get('withdrawn')]
+        except Exception as e:
+            entry['error'] = type(e).__name__
+            rep['errors'].append(f'could not check {name} {have} for advisories: {type(e).__name__}')
+        rep['packages'].append(entry)
+    return rep
+
+def cmd_update_check(args):
+    rep = update_report()
+    if '--json' in args: print(json.dumps(rep)); return 0
+    print(f"Atestra installed: {rep['installed']}")
+    if rep['latest']:
+        print(f"Latest published: {rep['latest']}" + ('  (update available)' if rep['update_available'] else '  (up to date)'))
+    for p in rep['packages']:
+        adv = ', '.join(f"{a['id']} (fixed in {', '.join(a['fixed_in']) or 'no release yet'})" for a in p['advisories'])
+        print(f"{p['name']} {p['version']}: " + (f'ADVISORY {adv}' if adv else 'check failed' if p.get('error') else 'no known advisories'))
+    for e in rep['errors']: print(f'Note: {e}')
+    return 0
+
 def _delivery():
     """Load scripts/delivery.py by its exact path (run.sh runs Python with -I, so the script folder isn't on sys.path)."""
     if 'delivery' in sys.modules: return sys.modules['delivery']
@@ -857,7 +906,8 @@ def main(argv):
         if not fn: print(f'unknown command {cmd}', file=sys.stderr); return 2
         return fn(rest) or 0
     fn = {'audit': cmd_audit, 'verify': cmd_verify, 'export': cmd_export, 'verify-export': cmd_verify_export,
-          'policy': cmd_policy, 'status': cmd_status, 'status-json': cmd_status_json}.get(cmd)
+          'policy': cmd_policy, 'status': cmd_status, 'status-json': cmd_status_json,
+          'update-check': cmd_update_check}.get(cmd)
     if not fn: print(f'unknown command {cmd}', file=sys.stderr); return 2
     return fn(rest) or 0
 
