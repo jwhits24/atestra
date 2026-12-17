@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the atestra.io static site: packages the plugin (repo root, minus site/,
+# Builds the atestra.io static site: packages the plugin (repo root, minus site/, maintenance/,
 # .github/ and git files) as public/plugin/atestra-plugin-<version>.zip and writes
 # public/marketplace.json pinning that zip by SHA-256. Run from anywhere; needs only python3 (Vercel's build image has it).
 set -eu
@@ -10,7 +10,7 @@ ZIP="atestra-plugin-$VERSION.zip"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir "$STAGE/atestra"
-(cd "$REPO" && git ls-files -z 2>/dev/null || find . -type f -print0) | (cd "$REPO" && xargs -0 -I{} sh -c 'case "$1" in site/*|./site/*|.github/*|./.github/*|.git/*|./.git/*) ;; *) mkdir -p "$2/atestra/$(dirname "$1")" && cp -p "$1" "$2/atestra/$1";; esac' _ {} "$STAGE")
+(cd "$REPO" && git ls-files -z 2>/dev/null || find . -type f -print0) | (cd "$REPO" && xargs -0 -I{} sh -c 'case "$1" in site/*|./site/*|.github/*|./.github/*|maintenance/*|./maintenance/*|.git/*|./.git/*) ;; *) mkdir -p "$2/atestra/$(dirname "$1")" && cp -p "$1" "$2/atestra/$1";; esac' _ {} "$STAGE")
 chmod +x "$STAGE/atestra/scripts/run.sh"
 rm -rf "$SITE/public/plugin" && mkdir -p "$SITE/public/plugin"
 python3 - "$STAGE" "$SITE/public/plugin/$ZIP" <<'PY'
@@ -45,5 +45,30 @@ cat > "$SITE/public/marketplace.json" <<JSON
   ]
 }
 JSON
-for f in "$SITE/public/index.html" "$SITE/public/install.html"; do sed -i.bak "s#/plugin/atestra-plugin-[0-9.]*\.zip#/plugin/$ZIP#g; s#Plugin zip, version [0-9.]*<#Plugin zip, version $VERSION<#g" "$f" && rm -f "$f.bak"; done
+COMMIT="${VERCEL_GIT_COMMIT_SHA:-$(cd "$REPO" && git rev-parse HEAD 2>/dev/null || echo unknown)}"
+BRANCH="${VERCEL_GIT_COMMIT_REF:-$(cd "$REPO" && git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)}"
+# Stamp the version, commit, zip hash and (on preview builds) branch into the pages and version.json.
+python3 - "$SITE/public" "$VERSION" "$ZIP" "$SHA" "$COMMIT" "$BRANCH" "${VERCEL_ENV:-local}" <<'PY'
+import html, json, re, sys
+pub, version, zipname, sha, commit, branch, env = sys.argv[1:8]
+short = commit[:7]
+note = "" if env == "production" else " · preview of branch " + html.escape(branch)
+subs = [
+    (r'/plugin/atestra-plugin-[0-9A-Za-z.\-]*\.zip', '/plugin/' + zipname),
+    (r'Plugin zip, version [^<]*<', 'Plugin zip, version %s<' % version),
+    (r'data-v>[^<]*<', 'data-v>v%s<' % version),
+    (r'data-commit>[^<]*<', 'data-commit>%s<' % short),
+    (r'/commit/[0-9a-f]+"', '/commit/%s"' % commit),
+    (r'data-sha>[^<]*<', 'data-sha>%s<' % sha),
+    (r'data-channel>[^<]*<', 'data-channel>%s<' % note),
+]
+for name in ("index.html", "install.html"):
+    path = "%s/%s" % (pub, name)
+    s = open(path).read()
+    for pat, rep in subs:
+        s = re.sub(pat, lambda m: rep, s)
+    open(path, "w").write(s)
+json.dump({"version": version, "zip": "/plugin/" + zipname, "sha256": sha, "commit": commit,
+           "branch": branch, "environment": env}, open(pub + "/version.json", "w"), indent=2)
+PY
 echo "Built $ZIP sha256=$SHA"
