@@ -2,7 +2,9 @@
 import io, json, time, zipfile
 
 from . import __version__
-from .index import safe
+from .index import MAX_OBJECT, safe
+
+EXPORT_BUDGET = 256 * 1024 * 1024   # backup bytes copied into one pack; the rest are listed, not copied
 
 README = """Atestra evidence pack
 =====================
@@ -46,19 +48,29 @@ Atestra supports evidence for these controls. It is not a certification and has 
 """
 
 
-def build(index, policies, activity, who, source, now=None):
+def build(index, policies, activity, who, source, now=None, budget=EXPORT_BUDGET):
     now = now or time.time()
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('README.txt', README.format(generated=time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(now)), who=who, source=source, version=__version__))
         z.writestr('CONTROLS.md', CONTROLS)
-        summary = []
-        for c in index.chains:
+        summary, copied = [], 0
+        # Verified machines first, so junk in broken folders can't use up the pack's budget.
+        for c in sorted(index.chains, key=lambda c: not c.ok):
             st, why = index.status(c)
-            summary.append({'machine': c.machine, 'gateway_key_fingerprint': c.fingerprint or None, 'key_folder': c.folder_key, 'status': st, 'detail': why,
-                            'receipts': len(c.receipts), 'backup_files': len(c.objects), 'last_backup': c.last_export, 'key_approval': c.approved})
+            left_out = []
             for k in c.objects:
-                z.writestr(f'backups/{safe(c.machine)}/{c.folder_key}/{k.rsplit("/", 1)[-1]}', index.store.get(k))
+                name = k.rsplit('/', 1)[-1]
+                size = index.listed_sizes.get(k)
+                if size is None or size > MAX_OBJECT: left_out.append({'file': name, 'reason': 'larger than a backup file can be'}); continue
+                if copied + size > budget: left_out.append({'file': name, 'reason': 'evidence pack size limit reached; copy it from storage'}); continue
+                data = index.store.get(k)
+                if len(data) > MAX_OBJECT: left_out.append({'file': name, 'reason': 'larger than a backup file can be'}); continue
+                copied += len(data)
+                z.writestr(f'backups/{safe(c.machine)}/{c.folder_key}/{name}', data)
+            summary.append({'machine': c.machine, 'gateway_key_fingerprint': c.fingerprint or None, 'key_folder': c.folder_key, 'status': st, 'detail': why,
+                            'receipts': len(c.receipts), 'backup_files': len(c.objects), 'last_backup': c.last_export, 'key_approval': c.approved,
+                            'backup_files_left_out': left_out})
         z.writestr('verification.json', json.dumps({'generated_at': int(now), 'machines': summary}, indent=2))
         pol = []
         for k in policies.history():

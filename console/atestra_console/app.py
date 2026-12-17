@@ -22,7 +22,10 @@ STATUS_TAG = {'ok': 'ok', 'broken': 'bad', 'new key': 'warn', 'stale': 'warn'}
 
 
 def h(v): return escape(str(v), quote=True)
-def when(ts): return time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(ts)) if ts else 'never'
+def when(ts):
+    if not ts: return 'never'
+    try: return time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(ts))
+    except (OverflowError, OSError, ValueError, TypeError): return 'invalid time'
 def tag(text, kind): return f'<span class="tag tag-{kind}">{h(text)}</span>'
 
 
@@ -113,6 +116,7 @@ class Console:
         nav = ''.join(f'<a href="{href}"{" aria-current=page" if href == active else ""}>{h(t)}</a>' for href, t in NAV) if user else ''
         banner = ''
         if self.demo: banner += '<div class="banner banner-info">Public demo with sample data. Run your own console in your cloud to see your organisation\'s records.</div>'
+        if user and self.index.warning: banner += f'<div class="banner banner-bad">{h(self.index.warning)}.</div>'
         if user and self.index.error: banner += f'<div class="banner banner-bad">{h(self.index.error)}. Showing the last records that loaded.</div>'
         who = f'<span class="who">{h(user)} · {h(role)}</span>' if user else ''
         return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

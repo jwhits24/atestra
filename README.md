@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/jwhits24/atestra/actions/workflows/ci.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/ci.yml) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![Security: not independently audited](https://img.shields.io/badge/security-not%20independently%20audited-yellow)
 
+![Atestra demo: Claude Code tool calls are allowed, denied or sent for approval, each decision becomes a signed receipt, and editing a receipt makes verification fail](site/public/demo/atestra-demo.gif)
+
+<sub>Real output from the plugin's hooks (no edits). Recorded with [docs/demo/record.py](docs/demo/record.py), which sends the same hook JSON Claude Code sends; [text transcript](site/public/demo/transcript.txt).</sub>
+
 Verifiable authority for your coding agent. Atestra puts an authorization gateway in front of every tool call Claude Code makes:
 
 1. The call (tool name, exact arguments) becomes a challenge-bound action signed by the session's agent key.
