@@ -532,6 +532,15 @@ class Guard(Base):
         for i, c in enumerate(['grep -rn TODO src/', 'rg foo ./src', 'find . -name "*.py"', 'grep secret README.md']):
             self.assertEqual(self.decide({**event(c, tid=f'n{i}'), 'cwd': home + '/work/app'}), 'defer', c)
 
+    def test_recursive_search_through_wildcard_or_bare_cd_asks(self):   # Vercel review on PR 7
+        home = self.home.name
+        for i, c in enumerate(['grep -r token ~/.clau*', 'rg webhook ~/.c?aude', 'grep -r token $HOME/.{claude,x}', 'cd ~/.cl* && grep -r sas .',
+                               'cd && grep -r token .', 'cd; rg webhook_url', 'cd - && grep -r token .']):
+            self.assertEqual(self.decide({**event(c, tid=f'w{i}'), 'cwd': home + '/work/app'}), 'ask', c)
+        self.assertEqual(self.grep(home + '/.cl*', tid='gw'), 'ask')
+        for i, c in enumerate(['grep -rn TODO ./src/*.py', 'cd src && grep -r foo .']):
+            self.assertEqual(self.decide({**event(c, tid=f'v{i}'), 'cwd': home + '/work/app'}), 'defer', c)
+
     def test_credential_store_by_bare_name_or_wildcard(self):   # Vercel finding 18
         for i, c in enumerate(['cd ~/.claude && cat .credentials.json', 'cd ~/.claude; cat .cred*', 'cat ~/.claude/.cred*.json',
                                'cat ~/.claude/.credentials.j?on', 'cd ~/.claude && cat ".credent""ials.json"']):
