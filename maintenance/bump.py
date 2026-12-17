@@ -16,7 +16,9 @@ from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PIN_FILES = ['scripts/run.sh', '.github/workflows/ci.yml', 'README.md', 'SECURITY.md']
+PIN_FILES = ['scripts/run.sh', '.github/requirements/ci.in', 'README.md', 'SECURITY.md']
+# CI installs from a hash-locked file built from ci.in; after a pin moves, rebuild it with:
+CI_LOCK_CMD = 'uv pip compile --universal --python-version 3.10 --generate-hashes .github/requirements/ci.in -o .github/requirements/ci.txt'
 VERSION_SITES = [  # (file, regex with one group around the version)
     ('.claude-plugin/plugin.json', r'("version":\s*")(\d+\.\d+\.\d+)(")'),
     ('scripts/atestra.py', r"(^VERSION = ')(\d+\.\d+\.\d+)(')"),
@@ -83,6 +85,7 @@ def main(argv, root=ROOT):
         if not (notes or auto): print('a release needs at least one --note or --pin'); return 2
         set_version(root, new_v)
         add_changelog(root, new_v, notes + auto)
+    if auto and pins: print(f'Pins moved: rebuild the CI lock file with `{CI_LOCK_CMD}`', file=sys.stderr)
     print(json.dumps({'version': new_v, 'previous': old_v, 'changes': notes + auto}))
     return 0
 

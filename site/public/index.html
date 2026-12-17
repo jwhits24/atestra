@@ -123,11 +123,16 @@ a:focus-visible,button:focus-visible{outline:4px solid #ffbe2e;outline-offset:2p
     </div>
     <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff">
       <h3 style="font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em">Hash-pinned download</h3>
-      <p style="margin: 0; color: #344054; font-size: 17px">The plugin listing pins the exact SHA-256 of the plugin zip. The zip is built reproducibly from the public repo, so you can rebuild it yourself and check that the hashes match.</p>
+      <p style="margin: 0; color: #344054; font-size: 17px">The plugin listing pins the exact SHA-256 of the plugin zip. The zip is built reproducibly from the public repo, so you can rebuild it yourself and check that the hashes match. Each <a href="https://github.com/jwhits24/atestra/releases">GitHub release</a> also carries signed build provenance you can check with <code style="font-family: 'JetBrains Mono', monospace">gh attestation verify</code>.</p>
     </div>
     <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff">
       <h3 style="font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em">Tested and scanned in the open</h3>
-      <p style="margin: 0; color: #344054; font-size: 17px">Every change runs the test suite in <a href="https://github.com/jwhits24/atestra/actions">public CI</a>, and the code has been through automated security scanning. Report problems privately through our <a href="https://github.com/jwhits24/atestra/blob/main/SECURITY.md">security policy</a>.</p>
+      <p style="margin: 0 0 14px; color: #344054; font-size: 17px">Every change runs the test suite in <a href="https://github.com/jwhits24/atestra/actions">public CI</a>. CodeQL scans the code, and OpenSSF Scorecard grades the project's security practices in public. These are automated checks, not an audit. Report problems privately through our <a href="https://github.com/jwhits24/atestra/blob/main/SECURITY.md">security policy</a>.</p>
+      <p style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 600">
+        <a href="https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">OpenSSF Scorecard</a>
+        <a href="https://github.com/jwhits24/atestra/actions/workflows/codeql.yml" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">CodeQL</a>
+        <a href="https://github.com/jwhits24/atestra/attestations" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">Build provenance</a>
+      </p>
     </div>
     <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff">
       <h3 style="font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em">Easy to remove</h3>

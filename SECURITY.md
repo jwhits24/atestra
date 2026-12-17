@@ -4,7 +4,20 @@ Atestra has not had an independent security audit. Please don't rely on it as yo
 
 ## Reporting
 
-If you find a way to bypass the policy, forge or silently alter receipts, or make Atestra let through something it should have stopped, please report it privately through GitHub's **Report a vulnerability** button on this repository (Security tab), rather than a public issue. Known limitations listed below don't need a private report.
+If you find a way to bypass the policy, forge or silently alter receipts, or make Atestra let through something it should have stopped, please report it privately through GitHub's **Report a vulnerability** button on this repository (Security tab), rather than a public issue: https://github.com/jwhits24/atestra/security/advisories/new. Known limitations listed below don't need a private report.
+
+What to expect:
+
+- **Acknowledgement within 7 days.** Atestra is maintained by one person, so it may be sooner or a little later, but every report gets a reply.
+- **A fix or a plan within 30 days** for a confirmed issue, and a fix released within 90 days. Fixes ship as a patch release with a CHANGELOG entry that names the issue.
+- **Coordinated disclosure.** We publish a GitHub security advisory (with a CVE where one applies) once a fix is out, and credit you unless you ask not to be named.
+- **Supported versions.** Only the latest release gets security fixes. Claude Code updates installed copies when the version changes.
+
+## Supply chain
+
+- Releases are tagged by CI, and the plugin zip attached to a GitHub release carries signed build provenance (GitHub artifact attestations, signed with Sigstore). Check a zip (from GitHub or atestra.io, which serves the same reproducible build) with `gh attestation verify atestra-plugin-<version>.zip --repo jwhits24/atestra`.
+- GitHub Actions are pinned by commit SHA and CI installs Python packages with `--require-hashes`.
+- CodeQL and [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra) run on `main`. These are automated checks, not an audit.
 
 ## Threat model
 

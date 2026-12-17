@@ -1,6 +1,6 @@
 # Atestra for Claude Code
 
-[![CI](https://github.com/jwhits24/atestra/actions/workflows/ci.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/ci.yml) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![Security: not independently audited](https://img.shields.io/badge/security-not%20independently%20audited-yellow)
+[![CI](https://github.com/jwhits24/atestra/actions/workflows/ci.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/ci.yml) [![CodeQL](https://github.com/jwhits24/atestra/actions/workflows/codeql.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jwhits24/atestra/badge)](https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![Security: not independently audited](https://img.shields.io/badge/security-not%20independently%20audited-yellow)
 
 ![Atestra demo: Claude Code tool calls are allowed, denied or sent for approval, each decision becomes a signed receipt, and editing a receipt makes verification fail](site/public/demo/atestra-demo.gif)
 
@@ -61,6 +61,16 @@ sh scripts/run.sh verify-export receipts.json --fingerprint <gateway key fingerp
 ```
 
 The export carries the gateway's public key and a signed checkpoint (receipt count and head hash). `verify-export` needs only Python and the `cryptography` package, so an auditor can run it on their own machine. Pin the fingerprint: anyone who controls the gateway key can re-sign a whole chain, so record the fingerprint (and, from time to time, the count and head that `/atestra:verify` prints) somewhere Claude can't write.
+
+## Check a release
+
+Each GitHub release attaches the plugin zip with a checksum and signed build provenance (GitHub artifact attestations, signed with Sigstore). The zip is a reproducible build, so the copy atestra.io serves for the same version has the same SHA-256. To confirm a zip was built by this repository's release workflow:
+
+```
+gh attestation verify atestra-plugin-<version>.zip --repo jwhits24/atestra
+```
+
+The repository also runs CodeQL and [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra). These are automated checks of the code and the project's practices. They are not a security audit, and Atestra has not had one.
 
 ## Default policy
 
