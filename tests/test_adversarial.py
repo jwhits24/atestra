@@ -469,6 +469,18 @@ class MainReviewFindings(unittest.TestCase):
             out = A.redact(t)
             self.assertNotIn('LEAK', out, t); self.assertNotIn('hunter2', out, t)
 
+    def test_brace_bombs_ask_instead_of_expanding(self):
+        import resource, time
+        group = '{a,b,c,d,e,f,g,h}' * 4
+        before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss; t = time.time()
+        for cmd in ('ls ~/.a* ' + ' '.join([group] * 3), "echo '" + group * 3 + "' ~/.x*", 'ls ' + '{' * 6 + 'a,b' + '}' * 6 + ' *' + group * 2):
+            self.assertEqual(A._glob_names(cmd, {'/tmp/target'}), 'ask', cmd)
+        self.assertLess(time.time() - t, 2)
+        self.assertLess(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before, 200_000)   # KB on Linux: no gigabyte allocation
+        home = str(Path.home()).lower()
+        self.assertEqual(A._glob_names('rm -rf ~/.{atestra,foo}*', {home + '/.atestra'}), 'deny')   # small brace groups still expand
+        self.assertIsNone(A._glob_names('echo ' + group * 3, {home + '/.atestra'}))              # no wildcard, nothing to expand
+
     def test_tampered_decision_cannot_inject_html(self):
         import readable as R
         evil = '"><script>alert(1)</script>'

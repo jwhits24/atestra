@@ -470,13 +470,21 @@ def _seg_match(name, pattern):
     if name.startswith('.') and not pattern.startswith('.'): return False
     return fnmatch.fnmatchcase(name, pattern)
 
+_BRACE_BUDGET = 65536   # characters of brace-expanded command text the glob check will build
+
 def _glob_names(command, targets, cwd=None):
     """'deny' if a glob in a shell command could match a target folder or something inside it, 'ask' if it
     could match a folder that holds one (only for destructive commands), else None."""
     homes = {str(Path.home()).rstrip('/').lower(), str(Path.home().resolve()).rstrip('/').lower()}
     text = re.sub(r'[\'"]', '', command.lower().replace('\\\n', ' '))
+    if not re.search(r'[*?\[]', text): return None   # brace expansion never adds a wildcard
     brace = re.compile(r'(\S*?)\{([^{}\s]*,[^{}\s]*)\}(\S*)')   # expand simple {a,b} the way the shell would
     for _ in range(8):
+        # Work out how long the expansion would be before building it: nested or repeated brace groups
+        # multiply, so past a fixed budget a person decides instead of the guard allocating the result.
+        grow = sum((m.group(2).count(',') + 1) * (len(m.group(1)) + len(m.group(3)) + 1) + len(m.group(2)) - len(m.group(0))
+                   for m in brace.finditer(text))
+        if len(text) + grow > _BRACE_BUDGET: return 'ask'
         new = brace.sub(lambda m: ' '.join(m.group(1) + alt + m.group(3) for alt in m.group(2).split(',')), text)
         if new == text: break
         text = new
