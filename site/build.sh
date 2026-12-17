@@ -71,4 +71,27 @@ for name in ("index.html", "install.html"):
 json.dump({"version": version, "zip": "/plugin/" + zipname, "sha256": sha, "commit": commit,
            "branch": branch, "environment": env}, open(pub + "/version.json", "w"), indent=2)
 PY
+# Snapshot GitHub stars and review issues into public/reviews.json. The page refreshes this live from
+# api.github.com; the snapshot is the fallback. If GitHub can't be reached it records that instead of guessing.
+python3 - "$SITE/public/reviews.json" <<'PY'
+import json, sys, time, urllib.request
+out = sys.argv[1]
+api = "https://api.github.com/repos/jwhits24/atestra"
+def get(url):
+    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "atestra-site-build"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.load(r)
+data = {"ok": False, "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+try:
+    repo = get(api)
+    issues = get(api + "/issues?labels=review&state=all&per_page=100&sort=created&direction=desc")
+    keep = ("number", "title", "body", "html_url", "created_at", "state", "state_reason", "author_association")
+    data.update(ok=True, stars=repo["stargazers_count"], forks=repo["forks_count"],
+                issues=[dict({k: i.get(k) for k in keep}, user={"login": i["user"]["login"]},
+                             labels=[{"name": l["name"]} for l in i.get("labels", [])])
+                        for i in issues if "pull_request" not in i])
+except Exception as e:
+    data["error"] = type(e).__name__
+json.dump(data, open(out, "w"), indent=1)
+PY
 echo "Built $ZIP sha256=$SHA"
