@@ -128,6 +128,37 @@ class Mapping(unittest.TestCase):
         self.assertEqual(res['counts']['contractor'], 20)
         self.assertEqual(len(res['unmatched']), res['counts']['restricted'])
 
+class ReviewFindings(unittest.TestCase):
+    """Vercel review of main: plan --json keeps the SoD exit status (38); review CSV cells can't be formulas (39)."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.d = Path(self.tmp.name)
+    def tearDown(self): self.tmp.cleanup()
+
+    def run_plan(self, people, *extra):
+        write_csv(self.d / 'dir.csv', people)
+        with redirect_stdout(io.StringIO()) as out:
+            rc = O.main(['plan', '--mapping', str(MAPPING), '--directory', str(self.d / 'dir.csv'), *extra])
+        return rc, out.getvalue()
+
+    def test_json_plan_fails_on_sod_conflicts(self):
+        clash = person('a@co.test', department='Internal Audit', groups=['atestra-admins'])
+        fine = person('b@co.test', department='Engineering', title='Software Engineer')
+        for extra in ((), ('--json',)):
+            self.assertEqual(self.run_plan([clash, fine], *extra)[0], 1, extra)
+            self.assertEqual(self.run_plan([fine], *extra)[0], 0, extra)
+        self.assertTrue(json.loads(self.run_plan([clash], '--json')[1])['sod_conflicts'])
+
+    def test_review_csv_neutralises_formulas(self):
+        evil = ['=HYPERLINK("http://x")', ' +1+1', '\t-2', '@SUM(A1)', '\x01=cmd', '\u3000=1']
+        people = [person(f'p{i}@co.test', department=v, title=v) for i, v in enumerate(evil)]
+        for p, v in zip(people, evil): p['name'] = v
+        rc, _ = self.run_plan(people, '--review-csv', str(self.d / 'review.csv'))
+        with open(self.d / 'review.csv', newline='') as f: rows = list(csv.reader(f))[1:]
+        self.assertEqual(len(rows), len(evil))
+        for row in rows:
+            for cell in row:
+                self.assertFalse(cell.lstrip(' \t\x01\u3000')[:1] in ('=', '+', '-', '@'), row)
+
 class RoleEnforcement(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); os.environ['CLAUDE_PLUGIN_DATA'] = self.tmp.name
