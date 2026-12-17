@@ -2,7 +2,7 @@
   "name": "atestra",
   "displayName": "Atestra",
   "version": "1.0.0",
-  "description": "Verifiable authority for Claude Code: every tool call is signed, checked against a policy the agent can't edit, and written to a tamper-evident receipt chain. Includes mock procurement MCP tools behind a separate gateway process. Research prototype.",
+  "description": "Verifiable authority for Claude Code: every tool call is signed, checked against a policy the agent can't edit, and written to a tamper-evident receipt chain. Includes mock procurement MCP tools behind a separate gateway process. Open source; software keys, not independently audited.",
   "author": {
     "name": "Atestra",
     "url": "https://atestra.io"

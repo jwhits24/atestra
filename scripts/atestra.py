@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Atestra for Claude Code: sign, policy-check and receipt every tool call.
 
-Research prototype (Apache-2.0). Each tool call Claude Code wants to make is
+Open source (Apache-2.0). Each tool call Claude Code wants to make is
 turned into a challenge-bound action, signed by the session's agent key, checked
 by the gateway against a policy the agent is not allowed to edit, and recorded
 as an ECDSA-signed, hash-linked receipt. After the tool runs, a second receipt

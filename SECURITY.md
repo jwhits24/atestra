@@ -1,6 +1,6 @@
 # Security
 
-Atestra is a research prototype and has not had an independent security audit. Please don't rely on it as your only safeguard.
+Atestra has not had an independent security audit. Please don't rely on it as your only safeguard.
 
 ## Reporting
 

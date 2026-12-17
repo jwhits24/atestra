@@ -1,6 +1,6 @@
 # Atestra for Claude Code
 
-[![CI](https://github.com/jwhits24/atestra/actions/workflows/ci.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/ci.yml) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status: research prototype](https://img.shields.io/badge/status-research%20prototype-orange)
+[![CI](https://github.com/jwhits24/atestra/actions/workflows/ci.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/ci.yml) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![Security: not independently audited](https://img.shields.io/badge/security-not%20independently%20audited-yellow)
 
 Verifiable authority for your coding agent. Atestra puts an authorization gateway in front of every tool call Claude Code makes:
 
@@ -90,4 +90,4 @@ Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and
 
 ## What this is and isn't
 
-Atestra is an open-source research prototype (Apache-2.0). In this plugin the agent signer and the gateway run on the same machine as the same user with software keys (`software_demo_only`). That demonstrates the protocol, enforced policy and tamper-evident audit trail; it is not a process isolation boundary, it makes no hardware (TPM) claim, and it has not had a security audit. Pattern rules catch obvious cases, not every way to express a command. Don't rely on it as your only safeguard.
+Atestra is open source (Apache-2.0). In this plugin the agent signer and the gateway run on the same machine as the same user with software keys (`software_demo_only`). That demonstrates the protocol, enforced policy and tamper-evident audit trail; it is not a process isolation boundary, it makes no hardware (TPM) claim, and it has not had a security audit. Pattern rules catch obvious cases, not every way to express a command. Don't rely on it as your only safeguard.

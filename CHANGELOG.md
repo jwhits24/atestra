@@ -18,7 +18,7 @@ Security hardening release, after an adversarial review of 0.3.0. Three more rou
 
 ## 0.3.0 — 2026-12-17
 
-First public prototype as a Claude Code plugin.
+First public release as a Claude Code plugin.
 
 - PreToolUse hook signs every tool call with a per-session agent key, checks it against a policy the agent can't edit, and writes an ECDSA-signed, hash-linked receipt. It denies, asks, or defers; it never auto-approves.
 - PostToolUse and PostToolUseFailure hooks bind the SHA-256 of each result (or the error) to its decision.

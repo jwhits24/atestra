@@ -1,6 +1,6 @@
 # Contributing to Atestra
 
-Thanks for looking. Atestra is a small, open research prototype, and outside eyes are the point: issues, threat-model critiques and pull requests are all welcome.
+Thanks for looking. Atestra is a small open-source project, and outside eyes are the point: issues, threat-model critiques and pull requests are all welcome.
 
 ## Good first contributions
 
