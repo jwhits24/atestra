@@ -1,0 +1,7 @@
+*
+!console/requirements.txt
+!console/requirements-cloud.txt
+!console/atestra_console/
+!admin/atestra-org-policy.recommended.json
+!admin/atestra-org-policy.strict.json
+**/__pycache__

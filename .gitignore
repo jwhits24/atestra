@@ -2,3 +2,12 @@ __pycache__/
 *.pyc
 .venv/
 .DS_Store
+
+# Terraform working files
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+# Local deploy settings
+deploy/docker-compose/.env
+deploy/docker-compose/data/

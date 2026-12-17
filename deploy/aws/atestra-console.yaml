@@ -1,0 +1,348 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Atestra admin console, self-hosted in your AWS account. A private (internal) load balancer
+  signs people in through your identity provider (Okta, Entra ID, Google) and passes a signed
+  identity to the console, which runs on Fargate in private subnets. Machine backups go to a
+  write-once S3 bucket; organisation policies are signed with a non-exportable KMS key.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Network }
+        Parameters: [VpcId, PrivateSubnetIds, AllowedCidr, CertificateArn]
+      - Label: { default: Sign-in (your identity provider) }
+        Parameters: [OidcIssuer, OidcAuthorizationEndpoint, OidcTokenEndpoint, OidcUserInfoEndpoint, OidcClientId, OidcClientSecret]
+      - Label: { default: Access }
+        Parameters: [Admins, Auditors]
+      - Label: { default: Log storage }
+        Parameters: [RetentionDays, RetentionMode]
+      - Label: { default: Console }
+        Parameters: [Image]
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  PrivateSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Two or more private subnets in different zones, with outbound access (NAT) to reach your IdP, the container registry and AWS APIs.
+  AllowedCidr:
+    Type: String
+    Description: Network that may open the console, for example your VPN or office range.
+    AllowedPattern: '^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$'
+  CertificateArn:
+    Type: String
+    Description: ACM certificate for the console's hostname (the load balancer only serves HTTPS).
+  OidcIssuer:
+    Type: String
+    Description: e.g. https://YOUR-ORG.okta.com/oauth2/default, https://login.microsoftonline.com/TENANT/v2.0 or https://accounts.google.com
+  OidcAuthorizationEndpoint:
+    Type: String
+  OidcTokenEndpoint:
+    Type: String
+  OidcUserInfoEndpoint:
+    Type: String
+  OidcClientId:
+    Type: String
+  OidcClientSecret:
+    Type: String
+    NoEcho: true
+  Admins:
+    Type: String
+    Description: Emails (or @domain) that may publish policy and approve keys, comma-separated.
+  Auditors:
+    Type: String
+    Default: ''
+    Description: Emails (or @domain) with read-only access and evidence export, comma-separated.
+  RetentionDays:
+    Type: Number
+    Default: 190
+    MinValue: 183
+    Description: Days each object is write-once. At least six months (EU AI Act Art. 19 and 26(6) ask for six months or more).
+  RetentionMode:
+    Type: String
+    Default: GOVERNANCE
+    AllowedValues: [GOVERNANCE, COMPLIANCE]
+    Description: COMPLIANCE means nobody, including your account root, can delete logs early. Start with GOVERNANCE.
+  Image:
+    Type: String
+    Default: ghcr.io/jwhits24/atestra-console:0.1.0
+
+Resources:
+  # ---------------------------------------------------------------- storage
+
+  LogBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ObjectLockEnabled: true
+      ObjectLockConfiguration:
+        ObjectLockEnabled: Enabled
+        Rule:
+          DefaultRetention:
+            Mode: !Ref RetentionMode
+            Days: !Ref RetentionDays
+      VersioningConfiguration: { Status: Enabled }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+
+  LogBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LogBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt LogBucket.Arn, !Sub '${LogBucket.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+
+  MachineWriter:
+    Type: AWS::IAM::User
+    Properties:
+      Policies:
+        - PolicyName: write-new-backups-only
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ['s3:PutObject', 's3:PutObjectRetention']
+                Resource: !Sub '${LogBucket.Arn}/atestra/*'
+
+  # ---------------------------------------------------------------- policy signing key
+
+  PolicySigningKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Atestra organisation policy signing key (ECDSA P-256, cannot be exported)
+      KeySpec: ECC_NIST_P256
+      KeyUsage: SIGN_VERIFY
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AccountAdmins
+            Effect: Allow
+            Principal: { AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root' }
+            Action: 'kms:*'
+            Resource: '*'
+          - Sid: ConsoleSignsOnly
+            Effect: Allow
+            Principal: { AWS: !GetAtt TaskRole.Arn }
+            Action: ['kms:Sign', 'kms:GetPublicKey', 'kms:DescribeKey']
+            Resource: '*'
+
+  # ---------------------------------------------------------------- identities
+
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: 'sts:AssumeRole' }]
+      ManagedPolicyArns: [!Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy']
+      Policies:
+        - PolicyName: read-session-secret
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement: [{ Effect: Allow, Action: 'secretsmanager:GetSecretValue', Resource: !Ref SessionSecret }]
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: 'sts:AssumeRole' }]
+      Policies:
+        - PolicyName: console-storage
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: 's3:ListBucket'
+                Resource: !GetAtt LogBucket.Arn
+              - Effect: Allow
+                Action: 's3:GetObject'
+                Resource: !Sub '${LogBucket.Arn}/*'
+              - Sid: OwnRecordsCreateOnly
+                Effect: Allow
+                Action: 's3:PutObject'
+                Resource: !Sub '${LogBucket.Arn}/atestra-console/*'
+
+  SessionSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Atestra console form-protection secret
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+
+  # ---------------------------------------------------------------- network
+
+  LoadBalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Atestra console load balancer
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref AllowedCidr }
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: identity provider token and userinfo endpoints }
+
+  LoadBalancerToConsole:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref LoadBalancerSecurityGroup
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      DestinationSecurityGroupId: !Ref ConsoleSecurityGroup
+
+  ConsoleSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Atestra console tasks, reachable only from the load balancer
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: 'S3, KMS, ALB public keys and the image registry' }
+
+  ConsoleFromLoadBalancer:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref ConsoleSecurityGroup
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      SourceSecurityGroupId: !Ref LoadBalancerSecurityGroup
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internal
+      Type: application
+      Subnets: !Ref PrivateSubnetIds
+      SecurityGroups: [!Ref LoadBalancerSecurityGroup]
+      LoadBalancerAttributes:
+        - { Key: routing.http.drop_invalid_header_fields.enabled, Value: 'true' }
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref VpcId
+      TargetType: ip
+      Protocol: HTTP
+      Port: 8080
+      HealthCheckPath: /healthz
+      Matcher: { HttpCode: '200' }
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Protocol: HTTPS
+      Port: 443
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates: [{ CertificateArn: !Ref CertificateArn }]
+      DefaultActions:
+        - Type: authenticate-oidc
+          Order: 1
+          AuthenticateOidcConfig:
+            Issuer: !Ref OidcIssuer
+            AuthorizationEndpoint: !Ref OidcAuthorizationEndpoint
+            TokenEndpoint: !Ref OidcTokenEndpoint
+            UserInfoEndpoint: !Ref OidcUserInfoEndpoint
+            ClientId: !Ref OidcClientId
+            ClientSecret: !Ref OidcClientSecret
+            Scope: openid email profile
+            SessionTimeout: 28800
+            OnUnauthenticatedRequest: authenticate
+        - Type: forward
+          Order: 2
+          TargetGroupArn: !Ref TargetGroup
+
+  # ---------------------------------------------------------------- console
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterSettings: [{ Name: containerInsights, Value: enabled }]
+
+  ConsoleLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 400
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '512'
+      Memory: '1024'
+      RuntimePlatform: { OperatingSystemFamily: LINUX, CpuArchitecture: X86_64 }
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: console
+          Image: !Ref Image
+          Essential: true
+          ReadonlyRootFilesystem: true
+          User: '10001'
+          PortMappings: [{ ContainerPort: 8080, Protocol: tcp }]
+          Environment:
+            - { Name: ATESTRA_AUTH, Value: alb }
+            - { Name: ATESTRA_ALB_ARN, Value: !Ref LoadBalancer }
+            - { Name: AWS_REGION, Value: !Ref AWS::Region }
+            - { Name: ATESTRA_ADMINS, Value: !Ref Admins }
+            - { Name: ATESTRA_AUDITORS, Value: !Ref Auditors }
+            - { Name: ATESTRA_STORAGE, Value: s3 }
+            - { Name: ATESTRA_BUCKET, Value: !Ref LogBucket }
+            - { Name: ATESTRA_SIGNER, Value: aws_kms }
+            - { Name: ATESTRA_KMS_KEY_ID, Value: !GetAtt PolicySigningKey.Arn }
+          Secrets:
+            - { Name: ATESTRA_SESSION_SECRET, ValueFrom: !Ref SessionSecret }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref ConsoleLogs
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: console
+
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: HttpsListener
+    Properties:
+      Cluster: !Ref Cluster
+      LaunchType: FARGATE
+      DesiredCount: 1
+      TaskDefinition: !Ref TaskDefinition
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets: !Ref PrivateSubnetIds
+          SecurityGroups: [!Ref ConsoleSecurityGroup]
+      LoadBalancers:
+        - { ContainerName: console, ContainerPort: 8080, TargetGroupArn: !Ref TargetGroup }
+
+Outputs:
+  ConsoleLoadBalancerDns:
+    Description: Point your console hostname (a private DNS record) at this, then register https://HOSTNAME/oauth2/idpresponse as the redirect URI in your IdP.
+    Value: !GetAtt LoadBalancer.DNSName
+  BackupBucket:
+    Description: backup_target for the plugin's managed settings
+    Value: !Ref LogBucket
+  MachineWriterUser:
+    Description: Create a key for this write-only user (aws iam create-access-key --user-name ...) and put it in the plugin's managed settings.
+    Value: !Ref MachineWriter
+  PolicySigningKeyArn:
+    Value: !GetAtt PolicySigningKey.Arn

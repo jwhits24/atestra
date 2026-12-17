@@ -1,0 +1,84 @@
+name: Console
+on:
+  push:
+    paths: ["console/**", "deploy/**", "admin/*.json", ".github/workflows/console.yml"]
+    tags: ["console-v*"]
+  pull_request:
+    paths: ["console/**", "deploy/**", "admin/*.json", ".github/workflows/console.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -r console/requirements.txt
+      - name: Console tests
+        working-directory: console
+        run: python -m unittest discover -s tests -v
+
+  templates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: AWS CloudFormation lint
+        run: pip install cfn-lint && cfn-lint deploy/aws/atestra-console.yaml
+      - uses: hashicorp/setup-terraform@v3
+      - name: Google Cloud Terraform validate
+        working-directory: deploy/gcp
+        run: terraform fmt -check && terraform init -backend=false && terraform validate
+      - name: Azure Bicep builds and matches azuredeploy.json
+        working-directory: deploy/azure
+        run: |
+          az bicep install
+          az bicep build --file main.bicep --outfile /tmp/azuredeploy.json
+          python - <<'PY'
+          import json
+          a = json.load(open('/tmp/azuredeploy.json')); b = json.load(open('azuredeploy.json'))
+          for d in (a, b): d.get('metadata', {}).pop('_generator', None)
+          assert a == b, 'azuredeploy.json is out of date: run bicep build main.bicep --outfile azuredeploy.json'
+          PY
+      - name: Docker Compose config
+        working-directory: deploy/docker-compose
+        run: |
+          printf 'OIDC_ISSUER_URL=https://idp.example\nOIDC_CLIENT_ID=a\nOIDC_CLIENT_SECRET=b\nCOOKIE_SECRET=c\nSESSION_SECRET=d\nATESTRA_ADMINS=a@example.com\n' > .env
+          docker compose config -q
+
+  image:
+    needs: [test, templates]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        if: startsWith(github.ref, 'refs/tags/console-v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: version
+        run: echo "tag=${GITHUB_REF_NAME#console-v}" >> "$GITHUB_OUTPUT"
+      - name: Build (and on a console-v* tag, publish) the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: console/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ startsWith(github.ref, 'refs/tags/console-v') }}
+          provenance: true
+          sbom: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/atestra-console:${{ startsWith(github.ref, 'refs/tags/console-v') && steps.version.outputs.tag || 'ci' }}

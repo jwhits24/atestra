@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: admin console 0.1.0
+
+- New self-hosted admin console (`console/`): reads machines' signed backups from your own S3, Cloud Storage, Azure Blob or folder; verifies each machine's chain end to end; flags broken, restarted (new key) and stale machines; audit log with CSV export; signs organisation policy with AWS KMS, Cloud KMS or Key Vault and keeps every version; emergency stop; evidence pack with a control index; admin activity log; admin and auditor roles. Server-rendered pages with no scripts and a strict Content-Security-Policy. 22 tests.
+- Deploy templates (`deploy/`): AWS CloudFormation (Fargate, internal ALB with OIDC, S3 Object Lock, KMS), Azure Bicep (internal Container Apps with Entra ID, immutable Blob, Key Vault), Google Cloud Terraform (Cloud Run with IAP, retention-locked bucket, Cloud KMS), and Docker Compose with oauth2-proxy.
+- `Console` workflow: tests, template validation, and a multi-arch image published to ghcr.io on `console-v*` tags.
+
 ## 1.0.0 — 2026-12-17
 
 Security hardening release, after an adversarial review of 0.3.0. Three more rounds of fixes followed independent code reviews. 44 new tests cover the findings and check that everyday commands are not blocked (60 tests in total, including 3 MCP end-to-end tests). See docs/VERIFICATION-1.0.md.
