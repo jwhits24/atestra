@@ -2,9 +2,10 @@
 published version.
 
 The published file is exactly what admins install at /Library/Application Support/Atestra/policy.json
-or /etc/atestra/policy.json. The signature travels inside it under `_atestra_signature`, a key the
-plugin ignores today, so the same file works now and can be checked by `verify-policy` (and, later,
-by the plugin itself) against the signing key fingerprint you pin."""
+or /etc/atestra/policy.json. The signature travels inside it under `_atestra_signature`. The plugin (1.4.0 and
+later) checks it against the fingerprint pinned with ATESTRA_POLICY_KEY or policy-key.txt and fails
+closed on a mismatch; `verify-policy` runs the same check offline. scripts/atestra.py keeps its own
+copy of this check: change both together."""
 import json, re, time
 
 from .storage import Exists
@@ -13,7 +14,7 @@ from .crypto import b64, canonical, fingerprint, sha256_hex, verify
 
 SIG_KEY = '_atestra_signature'
 SIG_FORMAT = 'atestra-signed-policy-v1'
-ALLOWED_KEYS = {'_comment', 'version', 'revoked', 'max_calls_per_session', 'rules'}
+ALLOWED_KEYS = {'_comment', 'version', 'revoked', 'max_calls_per_session', 'rules', 'role'}
 RULE_KEYS = {'tools', 'field', 'match', 'glob', 'decision', 'reason'}
 
 
@@ -24,6 +25,8 @@ def check(policy):
     for k in sorted(set(policy) - ALLOWED_KEYS - {SIG_KEY}): errs.append(f'unknown top-level key {k!r}')
     if not isinstance(policy.get('version'), str) or not policy.get('version', '').strip():
         errs.append('"version" must be a non-empty string; change it on every edit so receipts show which policy applied')
+    if 'role' in policy and not (isinstance(policy['role'], str) and policy['role'].strip()):
+        errs.append('"role" must be a role name from roles/catalog.json, or left out')
     if 'revoked' in policy and not isinstance(policy['revoked'], bool): errs.append('"revoked" must be true or false')
     cap = policy.get('max_calls_per_session')
     if cap is not None and (not isinstance(cap, int) or isinstance(cap, bool) or cap < 1):

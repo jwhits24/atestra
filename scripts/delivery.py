@@ -510,7 +510,14 @@ def build_report(gw, cfg, state, since):
                        + (f"; last error: {st['error']}" if st.get('error') else ''))
     flagged = [b for b in period if b['kind'] == 'decision' and b['decision'] != 'ALLOWED']
     details = cfg.get('include_details', True)
-    lines = [f'Atestra report for {who}', f'Period: {_fmt(since)} to {_fmt(time.time())}', '',
+    org = A.org_settings()
+    lines = [f'Atestra report for {who}' + (f" ({org['org']})" if org['org'] else ''), f'Period: {_fmt(since)} to {_fmt(time.time())}']
+    if org['console_url']: lines.append(f"Admin console: {org['console_url']}")
+    if gw.policy.get('_org_policy') or gw.policy.get('_org_fail'):
+        lines.append('Organisation policy: ' + ('FAILED its check, all tool calls denied' if gw.policy.get('_org_fail') else
+                     f"{gw.policy.get('_org_version') or 'unversioned'}, {gw.policy.get('_org_signature') or 'unsigned'}"))
+    if gw.policy.get('_preset'): lines.append(f"Policy preset: {gw.policy['_preset']}")
+    lines += ['',
              f'Receipt chain: {chain}', f"Kill switch: {'ON (all tool calls denied)' if gw.policy.get('revoked') else 'off'}", '',
              'Tool calls this period:'] + ([f'  {k:<10} {v}' for k, v in sorted(counts.items())] or ['  none'])
     if flagged:
@@ -522,11 +529,13 @@ def build_report(gw, cfg, state, since):
               f'Check a backup or export offline: sh scripts/run.sh verify-export FILE_OR_FOLDER --fingerprint {A.fingerprint(pub)}', '',
               'Atestra records evidence; it does not by itself make a system compliant with ISO/IEC 42001 or the EU AI Act.']
     subject = f"[Atestra] {'ALERT: receipt chain INVALID' if not ok else 'Report'} for {who}: {tally}"
-    slack = [f"*Atestra {'ALERT, receipt chain INVALID' if not ok else 'report'}* for `{who}` ({_fmt(since)} to {_fmt(time.time())})",
+    slack = [f"*Atestra {'ALERT, receipt chain INVALID' if not ok else 'report'}* for `{who}`" + (f" ({org['org']})" if org['org'] else '') + f" ({_fmt(since)} to {_fmt(time.time())})",
              f'Tool calls: {tally}', f'Receipt chain: {chain}; {len(rs)} receipts, head `{(head or "none")[:16]}`, key `{A.fingerprint(pub)[:16]}`']
     if flagged:
         slack += ['Recent denials and approval requests:'] + ['• ' + _decision_line(b, details) for b in flagged[-10:]]
+    if gw.policy.get('_org_fail'): slack += ['*Organisation policy FAILED its check: all tool calls on this machine are denied.*']
     if backups: slack += ['Backups: ' + '; '.join(backups)]
+    if org['console_url']: slack += [f"Admin console: {org['console_url']}"]
     return subject, '\n'.join(lines) + '\n', '\n'.join(slack), signed, ok
 
 def report_attachments(gw, cfg, state, since, signed):

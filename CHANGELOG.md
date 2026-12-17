@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 — 2026-12-17
+
+- Signed organisation policy: Atestra now checks the admin console's `_atestra_signature`. Pin the console's policy key with `ATESTRA_POLICY_KEY` in managed settings or `policy-key.txt` next to the installed policy; a policy that is unsigned, edited, signed by another key or unreadable then denies every tool call until fixed. A signed but unpinned policy is still checked for tampering. Pins only add requirements.
+- New managed-settings `env` keys from the admin console design: `ATESTRA_POLICY_PRESET` (`recommended` or `strict`, applies a shipped organisation policy with no MDM; only tightens), `ATESTRA_ORG` and `ATESTRA_CONSOLE_URL` (shown in status, reports and failure messages; the organisation is recorded in receipts).
+- Receipts record the organisation policy version and signing key. `/atestra:status`, `/atestra:policy` and daily reports show the policy version, signer and pinned key, and flag a failed check.
+- Console: Settings shows the managed-settings `env` that pins its policy key; policies may carry a `role` so org-mapping role files can be signed.
+
 ## 1.3.0 — 2026-12-17
 
 - Org mapping: roles from your identity provider. `scripts/orgmap.py` maps SCIM or CSV directory exports (groups, department, title, userType) to a catalog of nine restrict-only roles (`roles/catalog.json`), flags separation-of-duties conflicts, writes one Claude Code managed-settings configuration per role for group-based rollout, an access review CSV, and joiner/mover/leaver diffs. The plugin applies `ATESTRA_ROLE` and records the role in every receipt; an unknown role asks about every call. See docs/ORG-MAPPING.md.
