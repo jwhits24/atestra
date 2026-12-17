@@ -386,6 +386,28 @@ class VercelSecurityFindings(Base):
                   'curl -u "bob:p\\\nwLEAK" h', 'sshpass -p ab\\\nLEAK ssh h', 'token="a\\\r\nLEAK"']:
             self.assertNotIn('LEAK', A.redact(t), repr(t))
 
+    def test_even_backslashes_before_newline_keep_quote_boundaries(self):
+        bs = '\\'
+        for t in ['sshpass -p "pa' + bs * 2 + '\n' + bs + '"ssLEAK" ssh h', 'mysql -p"x' + bs * 2 + '\n' + bs + '"yLEAK" db',
+                  'PASSWORD="a' + bs * 4 + '\n' + bs + '"LEAK"', 'sshpass -p "pa' + bs * 3 + '\nssLEAK" ssh h']:
+            self.assertNotIn('LEAK', A.redact(t), repr(t))
+
+    def test_redaction_matches_shell_double_quotes(self):
+        import random
+        def close(s, i):                      # where bash ends a double-quoted word that opens at s[i]
+            j = i + 1
+            while j < len(s):
+                if s[j] == '\\' and j + 1 < len(s): j += 2; continue
+                if s[j] == '"': return j
+                j += 1
+            return len(s)
+        rnd = random.Random(7)
+        for _ in range(20000):
+            body = ''.join(rnd.choice(['\\', '\n', '"', 'a', 'S']) for _ in range(rnd.randint(0, 8)))
+            cmd = 'sshpass -p "' + body + '" ssh h'
+            pw = cmd[12:close(cmd, 11)]
+            self.assertLessEqual(A.redact(cmd).count('S'), cmd.count('S') - pw.count('S'), repr(cmd))
+
 class LauncherIgnoresProjectModules(unittest.TestCase):
     """A repository must not be able to run code through the launcher's Python probes."""
     def test_planted_modules_in_project_are_not_imported(self):

@@ -81,8 +81,10 @@ _REDACTIONS = [
 
 def redact(text):
     # The shell joins a backslash-newline into one word, so join it here too before masking:
-    # otherwise the part of a password after the line break is left in the receipt.
-    text = re.sub(r'\\\r?\n', '', str(text))
+    # otherwise the part of a password after the line break is left in the receipt. Only an unescaped
+    # backslash starts a continuation: after an even run (\\\\) the newline is literal and stays, so
+    # quote boundaries stay where the shell puts them.
+    text = re.sub(r'(?<!\\)((?:\\\\)*)\\\r?\n', r'\1', str(text))
     for pattern, repl in _REDACTIONS: text = pattern.sub(repl, text)
     return text
 
