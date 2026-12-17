@@ -1,0 +1,32 @@
+{
+  "extraKnownMarketplaces": {
+    "atestra": { "source": { "source": "github", "repo": "jwhits24/atestra" } }
+  },
+  "enabledPlugins": {
+    "atestra@atestra": true
+  },
+  "allowManagedHooksOnly": true,
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/credentials)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.kube/config)",
+      "Edit(~/.claude/plugins/**)",
+      "Edit(~/.claude/settings.json)",
+      "Edit(./.claude/settings.json)",
+      "Edit(./.claude/settings.local.json)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(npm publish *)",
+      "Bash(terraform apply *)",
+      "Bash(terraform destroy *)",
+      "Bash(kubectl apply *)",
+      "Bash(kubectl delete *)"
+    ]
+  }
+}

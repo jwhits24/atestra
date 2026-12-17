@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "atestra",
-      "description": "Sign, policy-check and receipt every Claude Code tool call. Open-source research prototype.",
+      "description": "Sign, policy-check and receipt every Claude Code tool call. Open source (Apache-2.0).",
       "source": "./"
     }
   ]

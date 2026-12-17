@@ -1,3 +1,49 @@
+Atestra 1.0.0 test run 2026-12-17T15:54:20Z, Python 3.13.18, venv with cryptography 51.0.1 and mcp 2.3.0
+test_bad_rule_types_ask_not_crash (test_adversarial.Adv.test_bad_rule_types_ask_not_crash) ... ok
+test_data_dir_tilde_and_home_spellings (test_adversarial.Adv.test_data_dir_tilde_and_home_spellings) ... ok
+test_disabling_hooks_or_plugin_needs_human (test_adversarial.Adv.test_disabling_hooks_or_plugin_needs_human) ... ok
+test_export_verifies_offline_and_detects_tampering (test_adversarial.Adv.test_export_verifies_offline_and_detects_tampering) ... ok
+test_malformed_event_asks (test_adversarial.Adv.test_malformed_event_asks) ... ok
+test_permission_denied_receipt (test_adversarial.Adv.test_permission_denied_receipt) ... ok
+test_plugin_data_area_is_guarded (test_adversarial.Adv.test_plugin_data_area_is_guarded) ... ok
+test_read_of_keys_denied (test_adversarial.Adv.test_read_of_keys_denied) ... ok
+test_secret_writes_via_tee_cp_mv (test_adversarial.Adv.test_secret_writes_via_tee_cp_mv) ... ok
+test_secrets_redacted_from_receipts (test_adversarial.Adv.test_secrets_redacted_from_receipts) ... ok
+test_catastrophic_project_regex_asks (test_adversarial.LauncherFailsClosed.test_catastrophic_project_regex_asks) ... ok
+test_crash_asks (test_adversarial.LauncherFailsClosed.test_crash_asks) ... ok
+test_hang_asks (test_adversarial.LauncherFailsClosed.test_hang_asks) ... ok
+test_normal_call_defers (test_adversarial.LauncherFailsClosed.test_normal_call_defers) ... ok
+test_text_before_decision_asks (test_adversarial.LauncherFailsClosed.test_text_before_decision_asks) ... ok
+test_planted_modules_in_project_are_not_imported (test_adversarial.LauncherIgnoresProjectModules.test_planted_modules_in_project_are_not_imported) ... ok
+test_data_flag_outside_plugin_data_is_ignored (test_adversarial.LauncherRound2.test_data_flag_outside_plugin_data_is_ignored) ... ok
+test_hook_input_never_touches_disk (test_adversarial.LauncherRound2.test_hook_input_never_touches_disk) ... ok
+test_everyday_commands_defer (test_adversarial.NoFalseAlarms.test_everyday_commands_defer) ... ok
+test_broken_org_policy_asks (test_adversarial.OrgPolicy.test_broken_org_policy_asks) ... ok
+test_editing_org_policy_needs_human (test_adversarial.OrgPolicy.test_editing_org_policy_needs_human) ... ok
+test_installed_file_beats_environment_override (test_adversarial.OrgPolicy.test_installed_file_beats_environment_override) ... ok
+test_org_rules_kill_switch_and_cap (test_adversarial.OrgPolicy.test_org_rules_kill_switch_and_cap) ... ok
+test_shipped_templates (test_adversarial.OrgPolicy.test_shipped_templates) ... ok
+test_case_insensitive_paths (test_adversarial.ReadOnlyCli.test_case_insensitive_paths) ... ok
+test_own_read_only_commands_pass_but_chaining_does_not (test_adversarial.ReadOnlyCli.test_own_read_only_commands_pass_but_chaining_does_not) ... ok
+test_copy_into_ssh_folder (test_adversarial.ReviewRound2.test_copy_into_ssh_folder) ... ok
+test_glob_and_quote_spellings (test_adversarial.ReviewRound2.test_glob_and_quote_spellings) ... ok
+test_more_redactions (test_adversarial.ReviewRound2.test_more_redactions) ... ok
+test_newline_after_safe_cli_is_not_exempt (test_adversarial.ReviewRound2.test_newline_after_safe_cli_is_not_exempt) ... ok
+test_safe_cli_with_foreign_data_dir_is_not_exempt (test_adversarial.ReviewRound2.test_safe_cli_with_foreign_data_dir_is_not_exempt) ... ok
+test_globs_do_not_block_ordinary_work (test_adversarial.ReviewRound3.test_globs_do_not_block_ordinary_work) ... ok
+test_quoted_or_braced_data_flag_is_not_exempt (test_adversarial.ReviewRound3.test_quoted_or_braced_data_flag_is_not_exempt) ... ok
+test_redaction_variants (test_adversarial.ReviewRound3.test_redaction_variants) ... ok
+test_short_glob_tails_still_caught (test_adversarial.ReviewRound3.test_short_glob_tails_still_caught) ... ok
+test_grep_and_edit_text_is_not_a_glob (test_adversarial.ReviewRound4.test_grep_and_edit_text_is_not_a_glob) ... ok
+test_home_globs_follow_shell_dot_rule (test_adversarial.ReviewRound4.test_home_globs_follow_shell_dot_rule) ... ok
+test_quoted_skill_command_is_exempt (test_adversarial.ReviewRound4.test_quoted_skill_command_is_exempt) ... ok
+test_relative_and_continued_globs (test_adversarial.ReviewRound4.test_relative_and_continued_globs) ... ok
+test_relative_glob_from_cwd (test_adversarial.ReviewRound4.test_relative_glob_from_cwd) ... ok
+test_relative_glob_under_plugin_data (test_adversarial.ReviewRound4.test_relative_glob_under_plugin_data) ... ok
+test_parent_relative_globs (test_adversarial.VercelReview.test_parent_relative_globs) ... ok
+test_quoted_passwords_fully_redacted (test_adversarial.VercelReview.test_quoted_passwords_fully_redacted) ... ok
+test_many_relative_cds_stay_fast (test_adversarial.VercelSecurityFindings.test_many_relative_cds_stay_fast) ... ok
+test_allowed_defers_never_auto_approves (test_atestra.Tests.test_allowed_defers_never_auto_approves) ... ok
 test_ask (test_atestra.Tests.test_ask) ... ok
 test_cli_pre_fails_to_ask_not_allow (test_atestra.Tests.test_cli_pre_fails_to_ask_not_allow) ... ok
 test_default_denies (test_atestra.Tests.test_default_denies) ... ok
@@ -12,6 +58,39 @@ test_session_cap (test_atestra.Tests.test_session_cap) ... ok
 test_tamper_detected (test_atestra.Tests.test_tamper_detected) ... ok
 
 ----------------------------------------------------------------------
-Ran 13 tests in 0.532s
+Ran 57 tests in 10.488s
 
 OK
+test_daily_limit_via_mcp (test_mcp.MCPTests.test_daily_limit_via_mcp) ... ok
+test_plugin_mode_starts_and_stops_its_own_services (test_mcp.MCPTests.test_plugin_mode_starts_and_stops_its_own_services) ... ok
+test_scenario_against_running_services (test_mcp.MCPTests.test_scenario_against_running_services) ... MCP tools offered to the agent: list_vendors, list_purchase_orders, create_purchase_order, cancel_purchase_order, atestra_status 
+
+OK     list_vendors
+         {"vendors": ["approved-supplier", "northwind-office", "unvetted-traders", "shell-company-llc"]}
+OK     create_purchase_order approved-supplier $350.00
+         {"order_id": "PO-4FFC5E91", "status": "open", "vendor": "approved-supplier", "amount_cents": 35000, "note": "mock only, no money moved"}
+ERROR  create_purchase_order unvetted-traders $100.00 (vendor not approved)
+         Error executing tool create_purchase_order: Denied by Atestra gateway: vendor not approved (receipt #5)
+ERROR  create_purchase_order approved-supplier $9,000.00 (over the $5,000 per-order limit)
+         Error executing tool create_purchase_order: Denied by Atestra gateway: amount_cents outside permitted range (receipt #6)
+ERROR  cancel_purchase_order (tool not in policy)
+         Error executing tool cancel_purchase_order: Denied by Atestra gateway: tool not permitted (receipt #7)
+OK     list_purchase_orders
+         {"purchase_orders": [{"order_id": "PO-4FFC5E91", "vendor": "approved-supplier", "amount_cents": 35000, "description": "Laptop docks", "status": "open"}]}
+
+Now acting as a compromised agent that holds the agent key and certificate:
+  Replay of a signed request: first HTTP 200, replay HTTP 403 invalid, expired or replayed challenge
+  Direct call to the procurement service with the agent certificate: refused (SSLError)
+  Signature for one tool reused for another: HTTP 403 invalid agent signature
+
+Receipt chain: 11 signed receipts, verifies: True
+ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 4.737s
+
+OK
+run.sh syntax OK (dash)
+run.sh syntax OK (bash)
+claude 2.1.144 (Claude Code): Validation passed
+claude 2.1.351 (Claude Code): Validation passed

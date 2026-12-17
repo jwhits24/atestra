@@ -95,7 +95,8 @@ class Tests(Base):
     def test_cli_pre_fails_to_ask_not_allow(self):
         import io, contextlib
         sys.stdin = io.StringIO('{"tool_name": "Bash"'); buf = io.StringIO()
-        with self.assertRaises(Exception): A.main(['pre'])
+        with contextlib.redirect_stdout(buf): A.main(['pre'])   # malformed input asks; it used to crash (fail open)
+        self.assertEqual(json.loads(buf.getvalue())['hookSpecificOutput']['permissionDecision'], 'ask'); buf = io.StringIO()
         sys.stdin = io.StringIO(json.dumps({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'session_id': 's'}))
         os.environ['CLAUDE_PLUGIN_DATA'] = '/proc/forbidden/atestra'
         with contextlib.redirect_stdout(buf): A.main(['pre'])

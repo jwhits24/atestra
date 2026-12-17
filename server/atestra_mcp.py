@@ -78,7 +78,7 @@ class GatewayBackend:
 
 
 def build_server(backend):
-    server = MCPServer('atestra', instructions=INSTRUCTIONS, version='0.3.0', log_level=os.environ.get('ATESTRA_LOG_LEVEL', 'WARNING'))
+    server = MCPServer('atestra', instructions=INSTRUCTIONS, version='1.0.0', log_level=os.environ.get('ATESTRA_LOG_LEVEL', 'WARNING'))
 
     def call(tool, **arguments):
         try: return describe(*backend.call_tool(tool, arguments))
