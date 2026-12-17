@@ -39,13 +39,17 @@ jobs:
       - name: Azure Bicep builds and matches azuredeploy.json
         working-directory: deploy/azure
         run: |
-          az bicep install
+          az bicep install --version v0.50.24   # the version azuredeploy.json was built with; others emit different JSON
+          az bicep version
           az bicep build --file main.bicep --outfile /tmp/azuredeploy.json
           python - <<'PY'
           import json
           a = json.load(open('/tmp/azuredeploy.json')); b = json.load(open('azuredeploy.json'))
           for d in (a, b): d.get('metadata', {}).pop('_generator', None)
-          assert a == b, 'azuredeploy.json is out of date: run bicep build main.bicep --outfile azuredeploy.json'
+          if a != b:
+              import difflib
+              print('\n'.join(list(difflib.unified_diff(json.dumps(b, indent=1).splitlines(), json.dumps(a, indent=1).splitlines(), 'committed', 'rebuilt', lineterm=''))[:80]))
+              raise SystemExit('azuredeploy.json is out of date: run bicep build main.bicep --outfile azuredeploy.json with Bicep 0.50.24')
           PY
       - name: Docker Compose config
         working-directory: deploy/docker-compose
