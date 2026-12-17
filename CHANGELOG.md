@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Report page: a period that crosses midnight (UTC) now names both dates in its heading, instead of only the start date.
+
 ## 1.4.1 — 2026-12-17
 
 - Security fixes from the Vercel review of main: credentials labelled before a PEM private key or inside a URL password are now masked whole; HTML reports escape every receipt field and use only known decision codes as CSS classes, so a tampered local log can't inject script; the pre-tool wildcard check no longer builds huge brace expansions (it asks a person instead); orgmap plan --json exits 1 on separation-of-duties conflicts and the access-review CSV can't carry spreadsheet formulas. Console: backups are charged for everything kept in memory and unsigned padding is dropped; out-of-range timestamps no longer break pages; evidence packs skip oversized files and cap their size; too many backup files no longer stop the index (machines with approved keys are always checked).

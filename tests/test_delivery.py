@@ -564,3 +564,18 @@ class Guard(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ReadablePeriod(unittest.TestCase):
+    """The report page's heading names both dates when the period crosses midnight (UTC)."""
+    def page(self, start, end):
+        return D._readable().to_html([], machine='m', period_start=start, period_end=end, chain_ok=True, chain_info='',
+                                     fingerprint='f' * 64)
+
+    def test_same_day_period_names_one_date(self):
+        s = datetime(2026, 12, 17, 8, 0, tzinfo=timezone.utc).timestamp()
+        self.assertIn('Thursday 17 December 2026, 08:00 to 20:00 UTC', self.page(s, s + 12 * 3600))
+
+    def test_period_across_midnight_names_both_dates(self):
+        s = datetime(2026, 12, 16, 20, 9, tzinfo=timezone.utc).timestamp()
+        self.assertIn('Wednesday 16 December 2026, 20:09 to Thursday 17 December 2026, 20:09 UTC', self.page(s, s + 86400))
