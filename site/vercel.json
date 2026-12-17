@@ -1,4 +1,5 @@
 {
+  "buildCommand": "sh build.sh",
   "outputDirectory": "public",
   "cleanUrls": true,
   "headers": [
