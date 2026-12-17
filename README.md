@@ -46,7 +46,7 @@ Atestra can send its signed receipt log off the machine, so an admin keeps a cop
 - **Daily reports** by email and/or Slack: calls by decision, every denial and approval request with its reason, chain status, backup health and a signed checkpoint.
 - **A real-time action log** in Slack (and optionally batched email): denials and approval requests as they happen, or every call.
 
-All of it is off until someone sets it up. **Organizations** set it once for everyone in Claude Code managed settings, together with installing the plugin, so a new employee gets it with no setup and can't turn it off: see [docs/ADMIN.md](docs/ADMIN.md). **Individuals** use `/plugin`, select Atestra, Configure options, or run `sh scripts/run.sh delivery-setup` in their own terminal. Credentials are never written to receipts, reports or errors, and Atestra's guard keeps Claude away from where they are stored. Uploads and email use only Python's standard library.
+All of it is off until someone sets it up. **Organizations** set it once for everyone in Claude Code managed settings, together with installing the plugin, so a new employee gets it with no setup and can't turn it off: see [admin/REPORTING.md](admin/REPORTING.md). **Individuals** use `/plugin`, select Atestra, Configure options, or run `sh scripts/run.sh delivery-setup` in their own terminal. Credentials are never written to receipts, reports or errors, and Atestra's guard keeps Claude away from where they are stored. Uploads and email use only Python's standard library.
 
 ## Verify an audit trail offline
 
@@ -87,7 +87,7 @@ Claude Code's managed settings can install Atestra for everyone and stop users f
 
 With `allowManagedHooksOnly`, user, project and ordinary plugin hooks are blocked, but hooks from plugins force-enabled in managed `enabledPlugins` still run, so Atestra keeps working and a user's own `disableAllHooks` can't turn it off. Ready-made files, including recommended and strict organisation policies, are in [admin/](admin/README.md). See Claude Code's [settings](https://code.claude.com/docs/en/settings) and [hooks](https://code.claude.com/docs/en/hooks-reference) docs; check your Claude Code version supports these keys before relying on them.
 
-To add daily reports, the real-time log and backups for every employee in the same file, see [docs/ADMIN.md](docs/ADMIN.md).
+To add daily reports, the real-time log and backups for every employee in the same file, see [admin/REPORTING.md](admin/REPORTING.md).
 
 ## Roadmap
 

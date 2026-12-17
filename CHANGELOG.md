@@ -7,7 +7,7 @@ Log delivery: cloud backups, daily reports and a real-time action log, configura
 - Backups of the receipt log to S3-compatible storage (AWS, Google Cloud Storage, R2, B2, Wasabi, MinIO), Azure Blob Storage or any folder. Each upload is a signed `atestra-segment-v1` that links to the previous one; `verify-export` now takes a folder of segments and fails on a missing, reordered or edited file. Optional S3 Object Lock retention. SigV4 signing uses only the standard library and is checked against botocore in the tests.
 - Reports by email and/or Slack (daily by default) with decisions, denials and approval requests, chain status, backup health and a signed checkpoint. An invalid chain sends an alert at once.
 - Real-time log of denials and approval requests (or every call) to Slack seconds after the call, and optionally batched email.
-- Settings come from plugin options (`userConfig`), so an admin can set them for everyone in managed settings `pluginConfigs`, or from `delivery-setup` run in a terminal. New `docs/ADMIN.md` for organization rollout.
+- Settings come from plugin options (`userConfig`), so an admin can set them for everyone in managed settings `pluginConfigs`, or from `delivery-setup` run in a terminal. New `admin/REPORTING.md` for organization rollout.
 - Each backup, report and alert is written to the receipt chain as a `delivery` receipt. Secrets are kept out of receipts, reports and error messages.
 - Guard: Claude's tools can't read `delivery-secrets.json` or Claude Code's credential store; reading managed settings asks first while delivery options are set; `delivery-now` asks first.
 - New `/atestra:report` skill. 23 new tests (80 hook tests in total) against local S3, Azure, SMTP and Slack stand-ins.

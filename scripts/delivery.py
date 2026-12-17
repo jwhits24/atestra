@@ -640,7 +640,7 @@ def cmd_status(args):
     d = A.data_dir(); cfg, sec = effective_config(d); state = load_state(d)
     if not cfg:
         print('Log delivery: not set up.')
-        print('  Organizations: set Atestra\'s plugin options in Claude Code managed settings (see docs/ADMIN.md).')
+        print('  Organizations: set Atestra\'s plugin options in Claude Code managed settings (see admin/REPORTING.md).')
         print('  Individuals: /plugin, select Atestra, Configure options; or run this in your own terminal, not through Claude:')
         print(f'    sh "{Path(__file__).resolve().parent}/run.sh" delivery-setup')
         return 0

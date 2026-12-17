@@ -1,4 +1,4 @@
-# Rolling out Atestra to your organization
+# Daily reports, real-time logs and backups for your organization
 
 This guide is for the admin who sets up Claude Code for employees. With one managed settings file, every new employee gets Atestra installed and switched on the first time they open Claude Code, and you get:
 
@@ -12,7 +12,7 @@ Atestra records evidence. It doesn't by itself make a system compliant with ISO/
 
 ## 1. Managed settings
 
-Put this in your managed settings: the claude.ai admin console (server-managed settings), your MDM, or a `managed-settings.json` file deployed to each machine. Replace the example values.
+Add a `pluginConfigs` block to the managed settings you deploy with the [starter kit](README.md) ([managed-settings.json](managed-settings.json)), through the claude.ai admin console (server-managed settings), your MDM, or a `managed-settings.json` file on each machine. [managed-settings.reporting.json](managed-settings.reporting.json) has just that block to merge in. All together it looks like this; replace the example values.
 
 ```json
 {
