@@ -35,6 +35,12 @@ Leave anything bigger (design changes, policy semantics, new features) for a per
   python3 -I maintenance/bump.py --pin cryptography==<new> --note "Security: fixes <advisory id> in cryptography." --release patch
   ```
 
+  Then rebuild CI's hash-locked install list, which CI installs with `--require-hashes`:
+
+  ```
+  uv pip compile --universal --python-version 3.10 --generate-hashes .github/requirements/ci.in -o .github/requirements/ci.txt
+  ```
+
   Use `--release patch` for fixes and pin moves. Add `--claude-code-tested <version>` when step 1.3 applies. If you changed only `maintenance/versions.json`, use `--release none`.
 - Run everything CI runs and paste the result into `tests/TEST_RESULTS.txt` with the date and versions:
   - `python3 -m unittest discover -s tests -v`

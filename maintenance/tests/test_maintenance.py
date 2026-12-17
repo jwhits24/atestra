@@ -81,7 +81,7 @@ class Bump(unittest.TestCase):
     def test_pin_and_patch_release(self):
         old = PINS['cryptography']; v = B.current_version(self.root)
         self.assertEqual(B.main(['--pin', 'cryptography==999.0.1', '--note', 'Security: test.'], root=self.root), 0)
-        for rel in ['scripts/run.sh', '.github/workflows/ci.yml']:
+        for rel in ['scripts/run.sh', '.github/requirements/ci.in']:
             text = (self.root / rel).read_text()
             self.assertIn('cryptography==999.0.1', text, rel); self.assertNotIn(f'cryptography=={old}', text, rel)
         new = B.next_version(v, 'patch')
@@ -116,8 +116,11 @@ class Consistency(unittest.TestCase):
         self.assertRegex((ROOT / 'CHANGELOG.md').read_text(), rf'(?m)^## {re.escape(v)}\b')
 
     def test_ci_installs_the_launcher_pins(self):
-        ci = (ROOT / '.github/workflows/ci.yml').read_text()
-        for n, v in PINS.items(): self.assertIn(f'{n}=={v}', ci)
+        # CI installs the hash-locked ci.txt, built from ci.in; both must carry run.sh's pins.
+        for rel in ('.github/requirements/ci.in', '.github/requirements/ci.txt'):
+            text = (ROOT / rel).read_text()
+            for n, v in PINS.items(): self.assertRegex(text, rf'(?m)^{re.escape(n)}=={re.escape(v)}\b', rel)
+        self.assertIn('--require-hashes -r .github/requirements/ci.txt', (ROOT / '.github/workflows/ci.yml').read_text())
 
 class UpdateCheck(unittest.TestCase):
     def setUp(self):

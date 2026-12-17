@@ -1,9 +1,18 @@
-# Keeps the GitHub Actions used by CI, the daily check and the release workflow current.
-# Python pins live in scripts/run.sh and are handled by the daily maintenance check instead.
+# Keeps the GitHub Actions (pinned by commit SHA) and the console's base image (pinned by
+# digest) current. Python: the plugin's pins live in scripts/run.sh and are moved by the daily
+# maintenance check; the hash-locked console and CI files get Dependabot security updates.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: daily
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [maintenance]
+  - package-ecosystem: docker
+    directory: /console
+    schedule:
+      interval: weekly
     labels: [maintenance]

@@ -1,0 +1,8 @@
+# Linter settings for CI (ruff check). Pyflakes plus pycodestyle errors: real bugs, not style.
+target-version = "py39"
+extend-exclude = ["docs/demo"]
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+# The code base keeps short statements and imports on one line, and tests set sys.path before importing.
+ignore = ["E401", "E402", "E701", "E702", "E703", "E731", "E741"]

@@ -11,6 +11,8 @@ pip install -r console/requirements.txt
 cd console && python -m atestra_console demo      # http://127.0.0.1:8080
 ```
 
+`requirements.txt` and `requirements-cloud.txt` list the direct pins. CI and the container image install from hash-locked copies (`requirements-lock.txt`, `requirements-image-lock.txt`) with `pip install --require-hashes`. After changing a pin, rebuild them with the `uv pip compile` command at the top of each lock file.
+
 ## What it does
 
 | Page | What you get |

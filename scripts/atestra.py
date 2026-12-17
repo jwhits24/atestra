@@ -937,7 +937,7 @@ def cmd_policy(args):
     merged = load_policy(d)
     print(f'Policy file: {d / "policy.json"}')
     for line in org_lines(merged): print(line)
-    print(f'Project additions (deny/ask only): .claude/atestra.json\n')
+    print('Project additions (deny/ask only): .claude/atestra.json\n')
     print((d / 'policy.json').read_text())
 
 def org_lines(policy):

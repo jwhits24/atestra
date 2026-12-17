@@ -110,7 +110,7 @@ def to_html(receipts, *, machine, period_start=None, period_end=None, chain_ok=T
     for r in rs:
         if not sessions or sessions[-1][0] != r['session']: sessions.append((r['session'], []))
         sessions[-1][1].append(r)
-    out = [f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+    out = ['<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
            f'<title>Atestra report: {e(machine)}, {_t(start, "%d %b %Y")}</title><style>{CSS}</style></head><body>',
            '<header><div class="wrap"><div class="brand">Atestra<small>Signed record of what Claude Code did on this machine</small></div>',
            f'<span class="badge {"ok" if chain_ok else "bad"}">{"✓ Verified" if chain_ok else "✗ Verification failed"}</span></div></header>',

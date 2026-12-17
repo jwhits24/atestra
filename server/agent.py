@@ -1,7 +1,7 @@
 """Software development signer and optional physical TPM signer."""
 import subprocess, tempfile
 from pathlib import Path
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from gateway import canonical, b64, public_pem
 

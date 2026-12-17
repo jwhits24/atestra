@@ -3,7 +3,7 @@ gateway-signed ALLOWED authorization receipt that has not been executed before. 
 
 Run: python downstream.py --home DIR [--port 0]
 """
-import argparse, json, secrets, sys, time
+import argparse, json, secrets, time
 from contextlib import closing
 from pathlib import Path
 import tlsserver, tools_catalog

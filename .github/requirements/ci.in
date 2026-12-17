@@ -1,0 +1,4 @@
+# CI test dependencies. Same pins as scripts/run.sh; botocore is for the S3 backup tests.
+cryptography==51.0.1
+mcp==2.3.0
+botocore
