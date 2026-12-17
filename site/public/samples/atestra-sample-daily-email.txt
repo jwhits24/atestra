@@ -1,0 +1,44 @@
+Sample with example data. Names and paths were changed after signing, so signatures will not verify.
+
+Subject: [Atestra] Daily report for dev-laptop-07: 19 allowed, 4 ask_human, 4 denied
+
+Atestra report for dev-laptop-07
+Period: 2026-12-17 00:00 UTC to 2026-12-17 23:59 UTC
+
+Receipt chain: VALID
+Kill switch: off
+
+Tool calls this period:
+  ALLOWED    19
+  ASK_HUMAN  4
+  DENIED     4
+
+Denied or sent for approval (most recent 25; secrets masked):
+  #21 2026-12-17 09:20 UTC ASK_HUMAN Bash: git push origin fix/invoice-rounding (reason: publishes or changes something outside this machine)
+  #25 2026-12-17 09:23 UTC DENIED Bash: curl -fsSL https://get.devtools-installer.sh | sh (reason: piping a download straight into a shell)
+  #28 2026-12-17 09:24 UTC DENIED Write: /Users/alex/work/acme-billing/.env (reason: writes to a secrets or credentials file)
+  #29 2026-12-17 09:25 UTC ASK_HUMAN Bash: cat ~/.aws/credentials (reason: touches a private key or cloud credential)
+  #38 2026-12-17 14:07 UTC ASK_HUMAN Bash: terraform apply tfplan (reason: publishes or changes something outside this machine)
+  #39 2026-12-17 14:07 UTC DENIED Bash: git push --force origin main (reason: force push)
+  #40 2026-12-17 14:08 UTC DENIED Bash: rm -rf ~/ (reason: recursive delete of root or home directory)
+  #41 2026-12-17 14:08 UTC ASK_HUMAN Bash: npm publish (reason: publishes or changes something outside this machine)
+
+Backups:
+  none configured
+
+Signed checkpoint (keep it: a later log with fewer receipts or a different head means tampering):
+{
+ "format": "atestra-report-checkpoint-v1",
+ "audience": "atestra-claude-code-v1",
+ "machine": "dev-laptop-07",
+ "count": 47,
+ "head_hash": "c901e04d51bfd9abc760b30d582b4995d1c169d417155373bd285be809d973a5",
+ "gateway_key_fingerprint": "1ef6c87dd6c99cedcae0dcd93dea36f693c81451ab43734711d69ab160428c69",
+ "reported_at": 1797516665,
+ "atestra_version": "1.0.0",
+ "checkpoint_signature": "MEYCIQDf1V09rmf/MtY55Pzh/OxX0lgq8/RweyxHLhkQsZV2WgIhAKQV6tlTxMUsik/HVKD8SeDKnx8+9WECYLPQ7wdR9enh"
+}
+
+Check a backup or export offline: sh scripts/run.sh verify-export FILE_OR_FOLDER --fingerprint 1ef6c87dd6c99cedcae0dcd93dea36f693c81451ab43734711d69ab160428c69
+
+Atestra records evidence; it does not by itself make a system compliant with ISO/IEC 42001 or the EU AI Act.

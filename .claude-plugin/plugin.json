@@ -1,13 +1,18 @@
 {
   "name": "atestra",
   "displayName": "Atestra",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "description": "Verifiable authority for Claude Code: every tool call is signed, checked against a policy the agent can't edit, and written to a tamper-evident receipt chain. Includes mock procurement MCP tools behind a separate gateway process. Open source; software keys, not independently audited.",
   "author": {
     "name": "Atestra",
     "url": "https://atestra.io"
   },
   "homepage": "https://atestra.io",
+  "repository": "https://github.com/jwhits24/atestra",
+  "documentationUrl": "https://github.com/jwhits24/atestra#readme",
+  "supportUrl": "https://github.com/jwhits24/atestra/issues",
+  "privacyPolicyUrl": "https://github.com/jwhits24/atestra/blob/main/PRIVACY.md",
+  "icon": "./.claude-plugin/icon.png",
   "license": "Apache-2.0",
   "keywords": [
     "security",
@@ -16,6 +21,20 @@
     "policy",
     "agents"
   ],
+  "network": {
+    "hosts": [
+      "pypi.org",
+      "files.pythonhosted.org",
+      "*.amazonaws.com",
+      "storage.googleapis.com",
+      "*.r2.cloudflarestorage.com",
+      "*.backblazeb2.com",
+      "*.wasabisys.com",
+      "*.digitaloceanspaces.com",
+      "*.blob.core.windows.net",
+      "hooks.slack.com"
+    ]
+  },
   "userConfig": {
     "report_email_to": {
       "type": "string",
@@ -87,6 +106,12 @@
       "type": "boolean",
       "title": "Include command and path summaries",
       "description": "Reports and alerts show each flagged call's command or file path, with secrets masked. Turn off to send only tool names and reasons.",
+      "default": true
+    },
+    "readable_copies": {
+      "type": "boolean",
+      "title": "Readable report and spreadsheet",
+      "description": "Attach an HTML report and a CSV to the report email, and save them next to each backup. The signed JSON stays the record.",
       "default": true
     },
     "machine_label": {
