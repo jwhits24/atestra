@@ -330,6 +330,14 @@ def _expand(tok, cwd):
     if tok.startswith('/'): return os.path.normpath(tok).lower()
     return os.path.normpath(os.path.join(cwd, tok)).lower() if cwd else None
 
+def _unglob(path):
+    """A path with a wildcard reads whatever it matches, so treat it as the folder above the first wildcard."""
+    if not path: return path
+    parts = path.split('/')
+    for i, part in enumerate(parts):
+        if re.search(r'[*?\[{]', part): return '/'.join(parts[:i]) or '/'
+    return path
+
 def _covers(scope, target):
     """True if a recursive read of `scope` reaches `target` (scope is the target or a folder above it)."""
     return bool(scope) and (target == scope or target.startswith(scope.rstrip('/') + '/'))
@@ -339,16 +347,19 @@ def _search_scopes(tool, args, cwd):
     recursive shell command (grep -r, rg, find -exec, tar, cp -r, ...) is pointed at, followed through `cd`."""
     if tool == 'Grep':
         p = args.get('path')
-        return {_expand(p, cwd) if isinstance(p, str) and p else (os.path.normpath(cwd).lower() if cwd else None)} - {None}
+        return {_unglob(_expand(p, cwd)) if isinstance(p, str) and p else (os.path.normpath(cwd).lower() if cwd else None)} - {None}
     cmd = args.get('command')
     if tool != 'Bash' or not isinstance(cmd, str) or not _RECURSIVE.search(cmd): return set()
     scopes, cur = set(), cwd
-    toks = [t for t in re.split(r'[\s;&|<>()`]+', re.sub(r'[\'"]', '', cmd)) if t]
+    flat = re.sub(r'[\'"]', '', cmd)
+    flat = re.sub(r'\bcd(?=\s*(?:$|[;&|)\n]))', 'cd ~', flat)    # a bare `cd` goes home
+    flat = re.sub(r'\bcd\s+-(?=\s|$|[;&|)])', 'cd /', flat)     # `cd -` goes somewhere unknown: assume anywhere
+    toks = [t for t in re.split(r'[\s;&|<>()`]+', flat) if t]
     for i, t in enumerate(toks[:4096]):
         if t == 'cd' and i + 1 < len(toks):
-            cur = _expand(toks[i + 1], cur) or cur
+            cur = _unglob(_expand(toks[i + 1], cur)) or cur
         elif re.match(r'^(?:/|~|\$\{?home\}?|\.\.?(?:/|$))', t, re.I):
-            scopes.add(_expand(t, cur))
+            scopes.add(_unglob(_expand(t, cur)))
     if cur: scopes.add(os.path.normpath(cur).lower())   # a search with no folder named reads the current one
     return scopes - {None}
 
