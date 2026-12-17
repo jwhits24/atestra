@@ -357,6 +357,97 @@ class VercelSecurityFindings(Base):
         t0 = time.time(); self.decide(ev); self.assertLess(time.time() - t0, 2)
 
 
+    def at_home(self, cmd):
+        ev = event(cmd); ev['cwd'] = str(Path(self.home.name)); A.data_dir(); return self.decide(ev)
+
+    def test_subshell_cd_does_not_hide_the_real_directory(self):
+        for cmd in ['cd .claude/plugins && (cd /tmp) && cd data && rm -rf ates*',
+                    'cd .claude/plugins && $(cd /tmp) && cd data && rm -rf ates*',
+                    'cd .claude && bash -c "cd /tmp" && cd plugins/data && rm -r at*',
+                    'cd .claude/plugins && cd /tmp || cd data && rm -rf ates*']:
+            self.assertEqual(self.at_home(cmd), 'deny', cmd)
+
+    def test_long_commands_do_not_skip_cd(self):
+        cmd = ' && '.join(['true'] * 5000) + ' && cd .claude && cd plugins && cd data && rm -rf ates*'
+        self.assertIn(self.at_home(cmd), ('deny', 'ask'))
+
+    def test_unknown_cd_target_with_destructive_glob_asks(self):
+        self.assertEqual(self.at_home('cd "$D" && rm -rf *'), 'ask')
+        self.assertEqual(self.at_home('cd - && rm -rf ./*'), 'ask')
+
+    def test_escaped_quotes_do_not_leak_secret_suffix(self):
+        for t in [r'mysql -p"pa\"ssLEAK" db', r'curl --password "abc\"LEAK" x', r'export PASSWORD="x\"LEAK"',
+                  r'curl -u "bob:p\"wLEAK" h', r'sshpass -p "a\"bLEAK" ssh h', r'PGPASSWORD="q\"rLEAK" psql',
+                  'token="never closed LEAK']:
+            self.assertNotIn('LEAK', A.redact(t), t)
+
+    def test_line_continuations_do_not_leak_secret_suffix(self):
+        for t in ['mysql -p"pa\\\nssLEAK" db', 'curl --password pa\\\nssLEAK x', 'export PASSWORD=ab\\\ncdLEAK',
+                  'curl -u "bob:p\\\nwLEAK" h', 'sshpass -p ab\\\nLEAK ssh h', 'token="a\\\r\nLEAK"']:
+            self.assertNotIn('LEAK', A.redact(t), repr(t))
+
+    def test_even_backslashes_before_newline_keep_quote_boundaries(self):
+        bs = '\\'
+        for t in ['sshpass -p "pa' + bs * 2 + '\n' + bs + '"ssLEAK" ssh h', 'mysql -p"x' + bs * 2 + '\n' + bs + '"yLEAK" db',
+                  'PASSWORD="a' + bs * 4 + '\n' + bs + '"LEAK"', 'sshpass -p "pa' + bs * 3 + '\nssLEAK" ssh h']:
+            self.assertNotIn('LEAK', A.redact(t), repr(t))
+
+    def test_redaction_matches_shell_double_quotes(self):
+        import random
+        def close(s, i):                      # where bash ends a double-quoted word that opens at s[i]
+            j = i + 1
+            while j < len(s):
+                if s[j] == '\\' and j + 1 < len(s): j += 2; continue
+                if s[j] == '"': return j
+                j += 1
+            return len(s)
+        rnd = random.Random(7)
+        for _ in range(20000):
+            body = ''.join(rnd.choice(['\\', '\n', '"', 'a', 'S']) for _ in range(rnd.randint(0, 8)))
+            cmd = 'sshpass -p "' + body + '" ssh h'
+            pw = cmd[12:close(cmd, 11)]
+            self.assertLessEqual(A.redact(cmd).count('S'), cmd.count('S') - pw.count('S'), repr(cmd))
+
+    def test_quoted_multiline_query_before_mysql_password(self):
+        bs = '\\'
+        for t in ['mysql -e "select 1' + bs * 2 + '\nfrom t" -p"LEAK" db', 'mysql -e "a\nb" -pLEAK db',
+                  "mysql -e 'a\nb' -p'LEAK' db"]:
+            self.assertNotIn('LEAK', A.redact(t), repr(t))
+
+    def test_redaction_stays_fast_on_huge_input(self):
+        import time
+        t0 = time.time(); A.redact('echo ' + '"a\\\nb" ' * 50000 + 'password=x'); self.assertLess(time.time() - t0, 5)
+
+    def test_redaction_matches_real_bash_words(self):
+        """Random quoted passwords with escapes, line continuations and literal newlines, in several
+        commands: bash itself says which argument is the password; no character of it may survive."""
+        import random
+        bash = shutil.which('bash')
+        if not bash: self.skipTest('bash not installed')
+        rnd = random.Random(11)
+        parts = ['\\\\', '\\"', '\\\n', '\n', '\\a', 'a', 'Z', ' ', "'"]
+        def body(secret):
+            return ''.join(rnd.choice(parts if secret else [p for p in parts if p != 'Z']) for _ in range(rnd.randint(1, 10)))
+        shapes = [('mysql -e "{q}" -p"{p}" db', 'mysql'), ('mysql -h h -p"{p}" -e "{q}" db', 'mysql'),
+                  ('sshpass -p "{p}" ssh h "{q}"', 'sshpass'), ('curl -u "bob:{p}" -d "{q}" h', 'curl'),
+                  ('tool --password "{p}" "{q}"', 'tool'), ('X="{q}" PASSWORD="{p}" run', 'run'),
+                  ('psql "{q}" --password="{p}"', 'psql')]
+        cases = []
+        for _ in range(3000):
+            shape, cmd0 = rnd.choice(shapes)
+            p = body(True)
+            if 'Z' not in p: p += 'Z'
+            cases.append((shape.format(q=body(False), p=p), cmd0))
+        script = ''.join("printf '%s\\037' " + c.split(' ', 1)[1] + "; printf '\\036'\n" if not c.startswith('X=') else
+                         "printf '%s\\037' " + c.replace(' run', '') + "; printf '\\036'\n" for c, _ in cases)
+        res = subprocess.run([bash, '--norc', '--noprofile', '-s'], input=script, capture_output=True, text=True, timeout=120)
+        records = res.stdout.split('\x1e')[:-1]
+        self.assertEqual(len(records), len(cases), res.stderr[:500])
+        for (cmd, _), rec in zip(cases, records):
+            words = rec.split('\x1f')[:-1]
+            self.assertTrue(any('Z' in w for w in words), cmd)       # bash agrees the secret is an argument
+            self.assertNotIn('Z', A.redact(cmd), repr(cmd))
+
 class LauncherIgnoresProjectModules(unittest.TestCase):
     """A repository must not be able to run code through the launcher's Python probes."""
     def test_planted_modules_in_project_are_not_imported(self):

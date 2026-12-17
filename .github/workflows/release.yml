@@ -19,6 +19,7 @@ jobs:
       - name: Tag and release the new version
         run: |
           v=$(python3 -I -c 'import json;print(json.load(open(".claude-plugin/plugin.json"))["version"])')
+          # Skip a version that already has a release (for example one a maintainer made by hand).
           if gh release view "v$v" >/dev/null 2>&1; then echo "v$v already released"; exit 0; fi
           python3 -I - "$v" > notes.md <<'PY'
           import re, sys
@@ -26,4 +27,9 @@ jobs:
           m = re.search(rf'^## {re.escape(v)}\b.*?\n(.*?)(?=^## |\Z)', text, re.M | re.S)
           print(m.group(1).strip() if m else f'Atestra {v}')
           PY
-          gh release create "v$v" --target "$GITHUB_SHA" --title "Atestra $v" --notes-file notes.md
+          # If the tag already exists (made by hand), publish the release on that tag rather than moving it.
+          if gh api "repos/$GH_REPO/git/ref/tags/v$v" >/dev/null 2>&1; then
+            gh release create "v$v" --verify-tag --title "Atestra $v" --notes-file notes.md
+          else
+            gh release create "v$v" --target "$GITHUB_SHA" --title "Atestra $v" --notes-file notes.md
+          fi

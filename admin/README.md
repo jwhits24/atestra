@@ -5,6 +5,8 @@ Starting settings for an organisation rolling Atestra out with Claude Code. Ther
 1. **Claude Code managed settings** ([managed-settings.json](managed-settings.json)) install Atestra for everyone, stop users switching it off, and set a few baseline permissions.
 2. **An Atestra organisation policy** ([recommended](atestra-org-policy.recommended.json) or [strict](atestra-org-policy.strict.json)) adds rules on top of each user's own Atestra policy. It can only tighten: its rules are checked first, it can only deny or ask (never allow), its kill switch wins, and the lower call cap applies.
 
+Optionally, a third: **reporting and backups** ([REPORTING.md](REPORTING.md)), set as plugin options in the same managed settings.
+
 ## Which policy to pick
 
 | | Recommended | Strict |
@@ -50,6 +52,6 @@ To run two channels (an early group on patch releases and everyone else on a pin
 - **Same OS user.** Atestra runs as the same user as Claude Code. Its guard blocks direct attempts to read its keys or edit its files, but a script Claude writes and runs could still reach them. Root-owned org policy files are safe from that; the user's own policy and receipts are not. See [SECURITY.md](../SECURITY.md).
 - **Pattern rules.** Rules match command text. They catch ordinary use and obvious attempts, not every possible way to write a command.
 - **The org policy is not signed yet.** It is protected by file permissions. Admin-signed policy is on the roadmap.
-- **Reporting.** Receipts stay on each machine. Export them with `sh scripts/run.sh export` and check them anywhere with `verify-export`. Central reporting is on the roadmap.
+- **Reporting.** By default receipts stay on each machine. To get a daily report and a real-time log by email or Slack, and backups to your own cloud storage, add the plugin options in [REPORTING.md](REPORTING.md) to the same managed settings.
 
 These files support evidence for logging and oversight controls; deploying them does not by itself make an organisation compliant with any standard.
