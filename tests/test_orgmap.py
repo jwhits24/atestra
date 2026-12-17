@@ -155,6 +155,11 @@ class RoleEnforcement(unittest.TestCase):
         self.assertEqual(self.decide('security', 'nmap -sV 10.0.0.1'), 'ask')
         self.assertEqual(self.decide('data', 'psql -c "DROP TABLE users"'), 'deny')
         self.assertEqual(self.decide('data', 'psql -c "update users set x=1"'), 'ask')
+        # SQL inside a quoted transaction or a heredoc: semicolons and newlines don't end the match
+        self.assertEqual(self.decide('developer', 'psql -c "BEGIN; DROP TABLE users; COMMIT;"'), 'deny')
+        self.assertEqual(self.decide('developer', 'psql mydb <<SQL\nbegin;\ntruncate orders;\nSQL'), 'deny')
+        self.assertEqual(self.decide('data', 'psql -c "BEGIN; DELETE FROM users; COMMIT;"'), 'ask')
+        self.assertEqual(self.decide('developer', 'psql -c "select 1"'), 'defer')
         self.assertEqual(self.decide('data', 'aws s3 cp dump.csv s3://bucket/'), 'ask')
         self.assertEqual(self.decide('contractor', 'git push origin feature'), 'deny')
         self.assertEqual(self.decide('contractor', 'cat src/app.py'), 'defer')

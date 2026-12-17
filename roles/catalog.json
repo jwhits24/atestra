@@ -168,14 +168,14 @@
           "decision": "deny",
           "reason": "auditor role is read-only: no database writes",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
         },
         {
           "tools": "^Bash$",
           "decision": "deny",
           "reason": "auditor role is read-only: no database writes",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
         },
         {
           "tools": "^Bash$",
@@ -238,21 +238,21 @@
           "decision": "deny",
           "reason": "contractors cannot export data in bulk",
           "field": "command",
-          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*(\\bcopy\\b[^;&|\\n]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
+          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*(\\bcopy\\b[\\s\\S]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
         },
         {
           "tools": "^Bash$",
           "decision": "deny",
           "reason": "contractors cannot change databases",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
         },
         {
           "tools": "^Bash$",
           "decision": "deny",
           "reason": "contractors cannot change databases",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
         },
         {
           "tools": "^Bash$",
@@ -347,21 +347,21 @@
           "decision": "deny",
           "reason": "destructive database commands are outside the business role",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
         },
         {
           "tools": "^Bash$",
           "decision": "ask",
           "reason": "business role: database changes need a person's approval",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
         },
         {
           "tools": "^Bash$",
           "decision": "ask",
           "reason": "business role: bulk data exports need a person's approval",
           "field": "command",
-          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*(\\bcopy\\b[^;&|\\n]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
+          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*(\\bcopy\\b[\\s\\S]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
         },
         {
           "tools": "^Bash$",
@@ -403,21 +403,21 @@
           "decision": "deny",
           "reason": "dropping or truncating tables is outside the data role; use a reviewed migration",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
         },
         {
           "tools": "^Bash$",
           "decision": "ask",
           "reason": "data role: database writes need a person's approval",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
         },
         {
           "tools": "^Bash$",
           "decision": "ask",
           "reason": "data role: bulk exports and copies to cloud storage need a person's approval",
           "field": "command",
-          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*(\\bcopy\\b[^;&|\\n]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
+          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*(\\bcopy\\b[\\s\\S]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
         },
         {
           "tools": "^Bash$",
@@ -507,14 +507,14 @@
           "decision": "deny",
           "reason": "dropping or truncating tables is outside the developer role; use a reviewed migration",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
         },
         {
           "tools": "^Bash$",
           "decision": "ask",
           "reason": "developer role: bulk exports and copies to cloud storage need a person's approval",
           "field": "command",
-          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*(\\bcopy\\b[^;&|\\n]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
+          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*(\\bcopy\\b[\\s\\S]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
         },
         {
           "tools": "^Bash$",
@@ -576,7 +576,7 @@
           "decision": "ask",
           "reason": "platform role: destructive database commands need a person's approval",
           "field": "command",
-          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[^;&|\\n]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
         },
         {
           "tools": "^Bash$",
