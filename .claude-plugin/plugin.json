@@ -15,5 +15,138 @@
     "audit",
     "policy",
     "agents"
-  ]
+  ],
+  "userConfig": {
+    "report_email_to": {
+      "type": "string",
+      "title": "Report email recipients",
+      "description": "Optional. Comma-separated addresses that get the daily report (and, if turned on, the real-time log). Leave blank for no email."
+    },
+    "report_email_from": {
+      "type": "string",
+      "title": "Report sender address",
+      "description": "The From address for Atestra emails."
+    },
+    "smtp_host": {
+      "type": "string",
+      "title": "SMTP server",
+      "description": "Mail server for Atestra emails, such as smtp.office365.com or smtp.gmail.com."
+    },
+    "smtp_port": {
+      "type": "number",
+      "title": "SMTP port",
+      "description": "587 for STARTTLS, 465 for SSL.",
+      "default": 587,
+      "min": 1,
+      "max": 65535
+    },
+    "smtp_security": {
+      "type": "string",
+      "title": "SMTP security",
+      "description": "starttls (default) or ssl. \"none\" is only accepted for a relay on this machine.",
+      "default": "starttls"
+    },
+    "smtp_username": {
+      "type": "string",
+      "title": "SMTP username",
+      "description": "Leave blank if the server needs no login."
+    },
+    "smtp_password": {
+      "type": "string",
+      "title": "SMTP password",
+      "description": "Use an app password, not an account password.",
+      "sensitive": true
+    },
+    "slack_webhook_url": {
+      "type": "string",
+      "title": "Slack incoming webhook URL",
+      "description": "Optional. Posts the daily report and the real-time log to one Slack channel.",
+      "sensitive": true
+    },
+    "report_every_hours": {
+      "type": "number",
+      "title": "Report every (hours)",
+      "description": "How often to send the summary report. 24 is daily.",
+      "default": 24,
+      "min": 1,
+      "max": 720
+    },
+    "realtime_events": {
+      "type": "string",
+      "title": "Real-time log",
+      "description": "Which tool calls to send as they happen: off, denied, denied_and_approvals (default) or all.",
+      "default": "denied_and_approvals"
+    },
+    "realtime_email": {
+      "type": "boolean",
+      "title": "Email the real-time log",
+      "description": "Also email the real-time log, batched at most every 5 minutes. Slack gets it straight away.",
+      "default": false
+    },
+    "include_details": {
+      "type": "boolean",
+      "title": "Include command and path summaries",
+      "description": "Reports and alerts show each flagged call's command or file path, with secrets masked. Turn off to send only tool names and reasons.",
+      "default": true
+    },
+    "machine_label": {
+      "type": "string",
+      "title": "Name for this machine",
+      "description": "How this person and machine appear in reports. Defaults to user@hostname."
+    },
+    "backup_type": {
+      "type": "string",
+      "title": "Log backup destination",
+      "description": "none (default), s3 (AWS, Google Cloud Storage, R2, B2, Wasabi, MinIO), azure_blob, or folder.",
+      "default": "none"
+    },
+    "backup_target": {
+      "type": "string",
+      "title": "Backup bucket, container URL or folder",
+      "description": "S3: bucket name. Azure: https://ACCOUNT.blob.core.windows.net/CONTAINER. Folder: a path, such as a synced OneDrive folder."
+    },
+    "backup_region": {
+      "type": "string",
+      "title": "S3 region",
+      "description": "Such as us-east-1. Use auto for Cloudflare R2 and Google Cloud Storage."
+    },
+    "backup_endpoint": {
+      "type": "string",
+      "title": "S3 endpoint URL",
+      "description": "Blank for AWS. https://storage.googleapis.com for Google Cloud Storage, or your R2, B2, Wasabi or MinIO endpoint."
+    },
+    "backup_prefix": {
+      "type": "string",
+      "title": "Backup key prefix",
+      "description": "Folder inside the bucket or container.",
+      "default": "atestra/"
+    },
+    "backup_access_key_id": {
+      "type": "string",
+      "title": "S3 access key ID",
+      "description": "Give this key permission to write objects to one bucket and nothing else."
+    },
+    "backup_secret": {
+      "type": "string",
+      "title": "Backup secret",
+      "description": "S3 secret access key, or an Azure container SAS token with create and write permission only.",
+      "sensitive": true
+    },
+    "backup_object_lock_days": {
+      "type": "number",
+      "title": "S3 Object Lock retention (days)",
+      "description": "0 for none. With Object Lock on the bucket, each backup is write-once for this many days. EU AI Act Art. 19 and 26(6) ask for at least 6 months.",
+      "default": 0,
+      "min": 0,
+      "max": 3650
+    },
+    "backup_every_hours": {
+      "type": "number",
+      "title": "Back up every (hours)",
+      "description": "How often to upload new receipts.",
+      "default": 24,
+      "min": 1,
+      "max": 720
+    }
+  }
 }

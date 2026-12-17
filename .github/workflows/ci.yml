@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install dependencies
-        run: python -m pip install "cryptography==51.0.1" "mcp==2.3.0"
+        run: python -m pip install "cryptography==51.0.1" "mcp==2.3.0" botocore
       - name: Hook gateway tests
         run: python -m unittest discover -s tests -v
       - name: MCP gateway end-to-end tests
