@@ -181,6 +181,31 @@ class RoleEnforcement(unittest.TestCase):
         finally:
             os.environ.pop('CLAUDE_PLUGIN_ROOT', None)
 
+    def _org_file(self, role):
+        f = Path(self.tmp.name) / 'org-policy.json'
+        f.write_text(json.dumps(O.org_policy(O.load_catalog(), role)))
+        os.environ['ATESTRA_ORG_POLICY'] = str(f)
+
+    def test_mdm_role_file_applies_and_is_recorded(self):
+        if any(Path(p).exists() for p in A.ORG_POLICY_PATHS): self.skipTest('a real org policy is installed here')
+        try:
+            self._org_file('contractor')
+            self.assertEqual(self.decide(None, 'git push origin feature'), 'deny')
+            self.assertEqual(A.Gateway(A.data_dir()).receipts()[-1]['body']['role'], 'contractor')
+            self.assertEqual(self.decide('contractor', 'ls'), 'defer')   # same role: no conflict
+        finally:
+            os.environ.pop('ATESTRA_ORG_POLICY', None)
+
+    def test_env_role_cannot_override_installed_role(self):
+        if any(Path(p).exists() for p in A.ORG_POLICY_PATHS): self.skipTest('a real org policy is installed here')
+        try:
+            self._org_file('contractor')
+            self.assertEqual(self.decide('security', 'ls'), 'ask')          # conflict fails closed
+            self.assertEqual(self.decide('security', 'git push origin x'), 'deny')  # and the installed role still binds
+            self.assertTrue(A.Gateway(A.data_dir()).receipts()[-1]['body']['role'].startswith('conflict:'))
+        finally:
+            os.environ.pop('ATESTRA_ORG_POLICY', None)
+
     def test_role_in_receipt_and_policy_hash(self):
         self.decide('data', 'ls')
         gw = A.Gateway(A.data_dir())

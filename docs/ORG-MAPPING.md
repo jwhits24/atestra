@@ -76,7 +76,7 @@ Inactive users (`active: false`) get no role and are listed separately, since th
 
 Create one IdP group per role (`atestra-role-<role>`) and fill it with dynamic group rules on department, title and userType (Okta group rules, Entra ID dynamic groups) that mirror your mapping. Then joiners and movers change role within about an hour of the IdP change, and leavers lose access when SCIM deprovisions them.
 
-**Other plans, or MDM-managed fleets.** `settings` also writes `org-policies/<role>.json`: the role's rules plus the admin kit's recommended organisation policy, in the organisation policy format. Deploy the right file to each machine group at the organisation policy path (see [admin/README.md](../admin/README.md)).
+**Other plans, or MDM-managed fleets.** `settings` also writes `org-policies/<role>.json`: the role's rules plus the admin kit's recommended organisation policy, in the organisation policy format. Deploy the right file to each machine group at the organisation policy path (see [admin/README.md](../admin/README.md)). The file names its role, so receipts record it. If a machine has both an installed role file and an `ATESTRA_ROLE` naming a different role, Atestra asks a person about every call rather than let the environment pick a looser role.
 
 Every decision receipt records the role (`role` in the receipt body), and the role's rules are part of `policy_sha256`, so an auditor can see which role applied to each call.
 

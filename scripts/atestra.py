@@ -163,10 +163,13 @@ def merge_org_policy(policy):
         return {**policy, '_org_error': f'organisation policy {path} could not be read ({type(e).__name__})'}
     rules = [r for r in org.get('rules', []) if isinstance(r, dict) and r.get('decision') in ('deny', 'ask')]
     caps = [c for c in (policy.get('max_calls_per_session'), org.get('max_calls_per_session')) if isinstance(c, int)]
-    return {**policy, 'rules': rules + policy.get('rules', []),
+    out = {**policy, 'rules': rules + policy.get('rules', []),
             'revoked': bool(policy.get('revoked')) or bool(org.get('revoked')),
             'max_calls_per_session': min(caps) if caps else None,
             '_org_policy': str(path), '_org_policy_sha256': sha256_hex(path.read_bytes())}
+    # A per-role org file (from orgmap.py settings) names its role, so MDM-deployed roles show in receipts too.
+    if isinstance(org.get('role'), str) and org['role'].strip(): out['_org_role'] = org['role'].strip()
+    return out
 
 def load_policy(d):
     p = d / 'policy.json'
@@ -189,7 +192,16 @@ def apply_role(policy):
     """ATESTRA_ROLE, set per IdP group by the admin's managed settings, adds that role's deny/ask rules.
     Unset means a personal install: no role. An unknown role or an unreadable catalog fails closed."""
     role = (os.environ.get('ATESTRA_ROLE') or '').strip()
+    org_role = policy.pop('_org_role', None)
+    if org_role and not role:
+        return {**policy, 'role': org_role}  # the org file already carries the role's rules
     if not role: return policy
+    if org_role and org_role != role:
+        # The environment must never pick a looser role than the one the admin installed: a person decides.
+        return {**policy, 'role': f'conflict:{org_role}|{role}', 'rules': [
+            {'tools': '.*', 'match': '.', 'decision': 'ask',
+             'reason': f'ATESTRA_ROLE {role!r} differs from the installed organisation policy role {org_role!r}, so a person must decide'}]
+            + policy.get('rules', [])}
     try:
         import importlib.util  # load by path, so nothing earlier on sys.path can stand in for it
         spec = importlib.util.spec_from_file_location('atestra_orgmap', Path(__file__).resolve().parent / 'orgmap.py')
