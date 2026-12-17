@@ -51,6 +51,12 @@ Atestra can send its signed receipt log off the machine, so an admin keeps a cop
 - **Daily reports** by email and/or Slack: calls by decision, every denial and approval request with its reason, chain status, backup health and a signed checkpoint.
 - **A real-time action log** in Slack (and optionally batched email): denials and approval requests as they happen, or every call.
 
+What they look like (recorded from a sample session; every message is the exact text Atestra sent, shown in generic chat and mail windows rather than a real workspace, see [docs/demo/reports](docs/demo/reports)):
+
+| Real-time Slack alerts | Email reports | Daily report page |
+| --- | --- | --- |
+| ![Atestra posting denials and approval requests to a chat channel as they happen, then the daily report](site/public/demo/atestra-slack-alerts.gif) | ![Atestra's real-time emails arriving in an inbox, then the daily report email with its attachments](site/public/demo/atestra-email-reports.gif) | ![The daily report's HTML page: record intact, totals, calls that need a look, and every tool call](site/public/demo/atestra-daily-report.gif) |
+
 All of it is off until someone sets it up. **Organizations** set it once for everyone in Claude Code managed settings, together with installing the plugin, so a new employee gets it with no setup and can't turn it off: see [admin/REPORTING.md](admin/REPORTING.md). **Individuals** use `/plugin`, select Atestra, Configure options, or run `sh scripts/run.sh delivery-setup` in their own terminal. Credentials are never written to receipts, reports or errors, and Atestra's guard keeps Claude away from where they are stored. Uploads and email use only Python's standard library.
 
 ## Verify an audit trail offline

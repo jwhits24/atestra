@@ -105,7 +105,7 @@ def to_html(receipts, *, machine, period_start=None, period_end=None, chain_ok=T
            '<header><div class="wrap"><div class="brand">Atestra<small>Signed record of what Claude Code did on this machine</small></div>',
            f'<span class="badge {"ok" if chain_ok else "bad"}">{"✓ Verified" if chain_ok else "✗ Verification failed"}</span></div></header>',
            '<main class="wrap">', '<p class="eyebrow">Activity report</p>', f'<h1>{e(machine)}</h1>',
-           f'<p class="lede">{_t(start, "%A %d %B %Y, %H:%M")} to {_t(end, "%H:%M UTC")} · {len(rs)} tool calls in {len(sessions)} Claude Code session{"s" if len(sessions) != 1 else ""}</p>']
+           f'<p class="lede">{_t(start, "%A %d %B %Y, %H:%M")} to {_t(end, "%H:%M UTC" if _t(start, "%Y-%m-%d") == _t(end, "%Y-%m-%d") else "%A %d %B %Y, %H:%M UTC")} · {len(rs)} tool calls in {len(sessions)} Claude Code session{"s" if len(sessions) != 1 else ""}</p>']
     if chain_ok:
         out.append(f'<div class="verify"><strong>✓ This record is intact.</strong> All {len(receipts)} receipts behind this page '
                    f'(a decision before each tool call and a result after the ones that ran, plus backup records) carry a valid signature and link to the one before, so none were changed, removed or reordered after they were written.'

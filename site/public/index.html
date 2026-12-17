@@ -250,6 +250,45 @@ Attached: report.html, activity.csv</div>
     <li><a href="/samples/atestra-sample-daily-email.txt">Daily email</a></li>
     <li><a href="/samples/atestra-sample-slack.txt">Slack posts</a></li>
   </ul>
+
+  <h3 id="reporting-demos" style="font-size: 28px; letter-spacing: -0.015em; margin: 56px 0 8px">See reports and alerts arrive</h3>
+  <p style="margin: 0 0 20px; max-width: 760px; color: #344054">Recorded from a sample session: every message is the exact text Atestra sent, captured by local stand-ins for Slack and a mail server. The chat and mail windows are generic illustrations, not screenshots of a real workspace.</p>
+  <div role="tablist" aria-label="Reporting demos" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px">
+    <button type="button" role="tab" id="rtab-slack" aria-controls="rpanel" aria-selected="true" data-demo="atestra-slack-alerts" data-cap="Each denial or approval request reaches the channel within seconds, then the daily report posts to the same channel." style="font: 600 16px 'Public Sans', sans-serif; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #0f2a47; background: #0f2a47; color: #fff; cursor: pointer">Real-time Slack alerts</button>
+    <button type="button" role="tab" id="rtab-email" aria-controls="rpanel" aria-selected="false" data-demo="atestra-email-reports" data-cap="Short real-time emails as calls are blocked or sent for approval, then the daily report email with its HTML page, CSV and signed checkpoint attached." style="font: 600 16px 'Public Sans', sans-serif; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #d0d5dd; background: #fff; color: #0b1a2e; cursor: pointer">Email reports</button>
+    <button type="button" role="tab" id="rtab-daily" aria-controls="rpanel" aria-selected="false" data-demo="atestra-daily-report" data-cap="The daily report page: whether the record is intact, totals, every call that needs a look with its reason, and everything Claude did." style="font: 600 16px 'Public Sans', sans-serif; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #d0d5dd; background: #fff; color: #0b1a2e; cursor: pointer">Daily report summary</button>
+  </div>
+  <figure id="rpanel" role="tabpanel" aria-labelledby="rtab-slack" style="margin: 0">
+    <div style="border: 1px solid #e3e6ea; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 40px -24px rgba(15,42,71,0.35); background: #fff">
+      <video id="rvideo" src="/demo/atestra-slack-alerts.mp4" width="1000" height="600" autoplay muted loop playsinline preload="metadata" aria-describedby="rcap" style="display: block; width: 100%; height: auto"></video>
+    </div>
+    <figcaption id="rcap" style="margin: 12px 0 0; font-size: 15px; color: #475467">Each denial or approval request reaches the channel within seconds, then the daily report posts to the same channel.</figcaption>
+    <p style="margin: 6px 0 0; font-size: 15px"><button type="button" id="rtoggle" style="font: inherit; color: #1a4480; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer">Pause</button> · <a id="rgif" href="/demo/atestra-slack-alerts.gif">Open as GIF</a> · <a href="https://github.com/jwhits24/atestra/tree/main/docs/demo/reports">How these were recorded</a></p>
+  </figure>
+  <script>
+    (function () {
+      var v = document.getElementById('rvideo'), cap = document.getElementById('rcap'), gif = document.getElementById('rgif'), tog = document.getElementById('rtoggle'), panel = document.getElementById('rpanel');
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab][data-demo]'));
+      var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      function toEnd() { v.currentTime = Math.max(0, v.duration - 0.05); }
+      function sync() { tog.textContent = v.paused ? 'Play' : 'Pause'; }
+      if (still) { v.removeAttribute('autoplay'); v.pause(); if (v.readyState >= 1) { toEnd(); } else { v.addEventListener('loadedmetadata', toEnd); } }
+      function pick(t, focus) {
+        tabs.forEach(function (b) { var on = b === t; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; b.style.background = on ? '#0f2a47' : '#fff'; b.style.color = on ? '#fff' : '#0b1a2e'; b.style.borderColor = on ? '#0f2a47' : '#d0d5dd'; });
+        panel.setAttribute('aria-labelledby', t.id);
+        v.src = '/demo/' + t.dataset.demo + '.mp4'; gif.href = '/demo/' + t.dataset.demo + '.gif'; cap.textContent = t.dataset.cap;
+        if (!still) { v.play(); }
+        if (focus) { t.focus(); }
+      }
+      tabs.forEach(function (b, i) {
+        b.tabIndex = i === 0 ? 0 : -1;
+        b.addEventListener('click', function () { pick(b); });
+        b.addEventListener('keydown', function (e) { var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); pick(tabs[(i + d + tabs.length) % tabs.length], true); } });
+      });
+      tog.addEventListener('click', function () { if (v.paused) { v.play(); } else { v.pause(); } });
+      v.addEventListener('play', sync); v.addEventListener('pause', sync); sync();
+    })();
+  </script>
 </section>
 
 <section id="evidence" style="max-width: 1120px; margin: 0 auto; padding: 88px 24px">

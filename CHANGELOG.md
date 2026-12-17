@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Report page: a period that crosses midnight (UTC) now names both dates in its heading, instead of only the start date.
+
 ## 1.4.0 — 2026-12-17
 
 - Signed organisation policy: Atestra now checks the admin console's `_atestra_signature`. Pin the console's policy key with `ATESTRA_POLICY_KEY` in managed settings or `policy-key.txt` next to the installed policy; a policy that is unsigned, edited, signed by another key or unreadable then denies every tool call until fixed. A signed but unpinned policy is still checked for tampering. Pins only add requirements.
