@@ -1,6 +1,6 @@
 # Atestra admin console. Build context is the repository root:
 #   docker build -f console/Dockerfile -t atestra-console .
-FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS base
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 # requirements-image-lock.txt is requirements.txt + requirements-cloud.txt with every dependency pinned by hash.
