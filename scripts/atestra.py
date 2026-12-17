@@ -183,7 +183,21 @@ def load_policy(d):
             policy = {**policy, 'rules': rules + policy.get('rules', [])}
         except (ValueError, OSError):
             pass
-    return merge_org_policy(policy)
+    return apply_role(merge_org_policy(policy))
+
+def apply_role(policy):
+    """ATESTRA_ROLE, set per IdP group by the admin's managed settings, adds that role's deny/ask rules.
+    Unset means a personal install: no role. An unknown role or an unreadable catalog fails closed."""
+    role = (os.environ.get('ATESTRA_ROLE') or '').strip()
+    if not role: return policy
+    try:
+        import importlib.util  # load by path, so nothing earlier on sys.path can stand in for it
+        spec = importlib.util.spec_from_file_location('atestra_orgmap', Path(__file__).resolve().parent / 'orgmap.py')
+        orgmap = importlib.util.module_from_spec(spec); spec.loader.exec_module(orgmap)
+        rules = orgmap.role_rules(orgmap.load_catalog(), role)
+    except Exception as e:  # unknown role, missing or broken catalog: a person decides every call
+        rules = [{'tools': '.*', 'match': '.', 'decision': 'ask', 'reason': f'Atestra role {role!r} could not be loaded ({type(e).__name__}), so a person must decide'}]
+    return {**policy, 'role': role, 'rules': rules + policy.get('rules', [])}
 
 class Store:
     def __init__(self, d):
@@ -409,6 +423,7 @@ class Gateway:
                     'agent_signature': signature, 'key_assurance': agent[2],
                     'policy_sha256': sha256_hex(canonical(self.policy)), 'timestamp': now,
                 }
+                if self.policy.get('role'): body['role'] = self.policy['role']
                 receipt = self._append(db, body, action['session'], action.get('tool_use_id'), action['tool'])
                 db.execute('COMMIT')
                 return receipt
@@ -610,6 +625,7 @@ def cmd_status(args):
     print(f'Data: {d}')
     print(f"Gateway receipt key fingerprint: {fingerprint(public_pem(gw.key.public_key()))}")
     print(f"Kill switch: {'ON (all tool calls denied)' if gw.policy.get('revoked') else 'off'}")
+    print(f"Role: {gw.policy.get('role') or 'none (personal install; set by your admin through ATESTRA_ROLE)'}")
     print(f'Assurance: {ASSURANCE}')
 
 def cmd_status_json(args):
@@ -631,7 +647,7 @@ def cmd_status_json(args):
                            'reasons': b['reasons']})
     print(json.dumps({'version': VERSION, 'on': not gw.policy.get('revoked'), 'org_policy': gw.policy.get('_org_policy'), 'chain_valid': ok, 'receipts': len(rs),
                       'session_counts': counts, 'recent': recent, 'policy_sha256': sha256_hex(canonical(gw.policy))[:12],
-                      'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE}))
+                      'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE, 'role': gw.policy.get('role')}))
 
 def main(argv):
     if not argv: print(__doc__); return 0

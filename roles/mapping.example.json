@@ -1,0 +1,33 @@
+{
+  "_comment": "Example Atestra org mapping. Rules run top to bottom and the FIRST match sets the role; put the narrowest and most restrictive rules first. Each rule has 'when': a list of conditions, any one of which is enough; inside one condition every field must match. Text fields are case-insensitive regular expressions that must match the whole value. 'groups' matches if any of the person's IdP groups matches. Anyone no rule places gets 'default_role'. Copy this file, change the group and department names to your directory's, and run `orgmap.py plan` before rollout.",
+  "version": 1,
+  "default_role": "restricted",
+  "rules": [
+    {"name": "External staff", "role": "contractor",
+     "when": [{"userType": "contractor|vendor|temp|temporary|consultant|external|partner"},
+              {"groups": "contractors?|vendors?|externals?"}]},
+    {"name": "Atestra policy admins", "role": "atestra-admin",
+     "when": [{"groups": "atestra-admins?"}]},
+    {"name": "Audit, risk and compliance", "role": "auditor",
+     "when": [{"department": "(internal )?audit|compliance|risk( management)?|grc|governance.*"},
+              {"groups": "auditors?|internal-audit|grc"}]},
+    {"name": "Security", "role": "security",
+     "when": [{"department": "(information |cyber ?)?security|infosec|secops"},
+              {"groups": "security(-eng.*)?|secops|incident-response"},
+              {"title": ".*(security|appsec|penetration|red team|incident response).*"}]},
+    {"name": "Platform, SRE, DevOps and IT ops", "role": "platform",
+     "when": [{"department": "platform.*|infrastructure|sre|site reliability.*|devops|it ?operations|cloud.*"},
+              {"groups": "platform.*|sre|devops|infra.*"},
+              {"title": ".*(site reliability|sre|devops|platform engineer|infrastructure|cloud engineer|systems engineer).*"}]},
+    {"name": "Data and analytics", "role": "data",
+     "when": [{"department": "data|data .*|analytics|business intelligence|bi|machine learning|ml|ai"},
+              {"groups": "data|data-.*|analytics"},
+              {"title": ".*(data (scientist|engineer|analyst)|analytics|machine learning|ml engineer|bi developer).*"}]},
+    {"name": "Engineering", "role": "developer",
+     "when": [{"department": "engineering|r ?& ?d|research and development|product development|software.*|technology"},
+              {"groups": "engineering|engineers|developers?|eng-.*"},
+              {"title": ".*(software|developer|programmer|architect).*|.*(backend|frontend|full.?stack|mobile|qa|test|firmware|embedded) engineer.*"}]},
+    {"name": "Business functions", "role": "business",
+     "when": [{"department": "sales|marketing|finance|accounting|hr|human resources|people.*|legal|operations|support|customer.*|success|procurement|admin.*|executive.*"}]}
+  ]
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Org mapping: roles from your identity provider. `scripts/orgmap.py` maps SCIM or CSV directory exports (groups, department, title, userType) to a catalog of nine restrict-only roles (`roles/catalog.json`), flags separation-of-duties conflicts, writes one Claude Code managed-settings configuration per role for group-based rollout, an access review CSV, and joiner/mover/leaver diffs. The plugin applies `ATESTRA_ROLE` and records the role in every receipt; an unknown role asks about every call. See docs/ORG-MAPPING.md.
+
 ## 1.0.0 — 2026-12-17
 
 Security hardening release, after an adversarial review of 0.3.0. Three more rounds of fixes followed independent code reviews. 44 new tests cover the findings and check that everyday commands are not blocked (60 tests in total, including 3 MCP end-to-end tests). See docs/VERIFICATION-1.0.md.
