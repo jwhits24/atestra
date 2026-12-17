@@ -1,6 +1,6 @@
 {
   "extraKnownMarketplaces": {
-    "atestra": { "source": { "source": "github", "repo": "jwhits24/atestra" } }
+    "atestra": { "source": { "source": "github", "repo": "jwhits24/atestra" }, "autoUpdate": true }
   },
   "enabledPlugins": {
     "atestra@atestra": true

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 — 2026-12-17
+
+- New `/atestra:update` command: shows the installed and latest Atestra versions and any PyPI security advisories against the installed `cryptography` and `mcp`, with safe update steps. Read-only; it only contacts the network when you run it.
+- Daily maintenance: a scheduled GitHub Actions check (pinned-package advisories, new releases, Claude Code releases, canary tests on the newest dependencies) and a Claude Code routine (`maintenance/DAILY-ROUTINE.md`) that prepares tested patch pull requests for a maintainer to merge. Never merges on its own.
+- `maintenance/bump.py` moves dependency pins and the version everywhere they appear and writes the changelog entry, so every fix ships as a version Claude Code will pick up.
+- Merges that change the version are tagged `v<version>` with a GitHub release, so admins can pin a release with `ref`.
+- Admin kit: the managed marketplace entry turns on `autoUpdate`; admin/README explains following patch releases versus pinning a tag.
+
 ## 1.0.0 — 2026-12-17
 
 Security hardening release, after an adversarial review of 0.3.0. Three more rounds of fixes followed independent code reviews. 44 new tests cover the findings and check that everyday commands are not blocked (60 tests in total, including 3 MCP end-to-end tests). See docs/VERIFICATION-1.0.md.

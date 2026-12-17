@@ -1,0 +1,9 @@
+# Keeps the GitHub Actions used by CI, the daily check and the release workflow current.
+# Python pins live in scripts/run.sh and are handled by the daily maintenance check instead.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    labels: [maintenance]
