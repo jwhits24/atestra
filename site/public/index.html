@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Atestra: open-source evidence and accountability plugin for Claude Code that runs on your own machine</title>
-<meta name="description" content="An open-source Claude Code plugin that runs entirely on your own machine: it checks every tool call against a policy the agent cannot change and keeps signed, tamper-evident evidence of each decision. No account, no telemetry, every line on GitHub.">
-<meta property="og:title" content="Atestra: open-source evidence and accountability plugin for Claude Code that runs on your own machine">
-<meta property="og:description" content="An open-source Claude Code plugin that runs entirely on your own machine: it checks every tool call against a policy the agent cannot change and keeps signed, tamper-evident evidence of each decision. No account, no telemetry, every line on GitHub.">
+<title>Atestra: know what your AI agents did, and what they were allowed to do</title>
+<meta name="description" content="Atestra checks every tool call an AI agent makes against a policy the agent cannot change, and keeps a signed record anyone can verify. Open-source Claude Code plugin.">
+<meta property="og:title" content="Atestra: know what your AI agents did, and what they were allowed to do">
+<meta property="og:description" content="Atestra checks every tool call an AI agent makes against a policy the agent cannot change, and keeps a signed record anyone can verify. Open-source Claude Code plugin.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='9' fill='%230f2a47'/%3E%3Cpath d='M17 8 25.5 26h-4.2L17 16.5 12.7 26H8.5z' fill='%237fe0c8'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
@@ -36,7 +36,6 @@ a:focus-visible,button:focus-visible{outline:4px solid #ffbe2e;outline-offset:2p
     <nav aria-label="Main">
       <ul style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; list-style: none; margin: 0; padding: 0; font-size: 16px; font-weight: 500">
         <li><a href="#how" style="color: #344054; text-decoration: none">How it works</a></li>
-        <li><a href="#admins" style="color: #344054; text-decoration: none">For admins</a></li>
         <li><a href="#evidence" style="color: #344054; text-decoration: none">Compliance evidence</a></li>
         <li><a href="#open-source" style="color: #344054; text-decoration: none">Contribute</a></li>
         <li><a href="#status" style="color: #344054; text-decoration: none">Status</a></li>
@@ -59,21 +58,19 @@ a:focus-visible,button:focus-visible{outline:4px solid #ffbe2e;outline-offset:2p
   <div style="position: relative; max-width: 880px; margin: 0 auto; padding: 88px 24px 40px; text-align: center; display: flex; flex-direction: column; align-items: center">
     <a href="/install" style="display: inline-flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border-radius: 999px; background: #fff; border: 1px solid #e3e6ea; box-shadow: 0 1px 2px rgba(16,24,40,0.06); color: #344054; text-decoration: none; font-size: 15px; margin-bottom: 28px">
       <span style="background: #0f2a47; color: #fff; border-radius: 999px; padding: 2px 10px; font-weight: 600; font-size: 13px">Open source</span>
+      Apache-2.0 · now a Claude Code plugin
       <span data-v>v1.4.0</span> · Apache-2.0 · runs on your own machine
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="#344054" stroke-width="2"></path></svg>
     </a>
-    <h1 style="font-size: 64px; line-height: 1.04; font-weight: 800; margin: 0 0 24px; letter-spacing: -0.035em; color: #0b1a2e; text-wrap: balance">Evidence and accountability for your AI agents, running on your own machine</h1>
-    <p style="font-size: 22px; line-height: 1.5; margin: 0 0 36px; color: #344054; max-width: 700px">Atestra is an open-source plugin that works alongside Claude Code's own permission controls. It checks every tool call against a policy the agent cannot change, and keeps a signed record of each decision that anyone can verify. It all runs on your machine, and nothing leaves it unless you turn on reports to your own email, Slack or storage.</p>
+    <h1 style="font-size: 64px; line-height: 1.04; font-weight: 800; margin: 0 0 24px; letter-spacing: -0.035em; color: #0b1a2e; text-wrap: balance">Know what your AI agents did, and what they were allowed to do</h1>
+    <p style="font-size: 22px; line-height: 1.5; margin: 0 0 36px; color: #344054; max-width: 700px">Atestra checks every tool call an AI agent makes against a policy the agent cannot change, and keeps a signed record of each decision that anyone can verify.</p>
     <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center">
       <a href="/install" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 26px; border-radius: 999px; background: #0f2a47; color: #fff; text-decoration: none; font-weight: 700; font-size: 18px; box-shadow: 0 6px 20px rgba(15,42,71,0.25)">Install the Claude Code plugin
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="#fff" stroke-width="2.4"></path></svg>
       </a>
       <a href="https://github.com/jwhits24/atestra" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 26px; border-radius: 999px; background: #fff; border: 1px solid #d0d5dd; color: #0b1a2e; text-decoration: none; font-weight: 600; font-size: 18px"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="#0b1a2e" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>View the source on GitHub</a>
     </div>
-    <ul style="list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; font-size: 15px; color: #344054">
-      <li>&#10003; 100% open source</li><li>&#10003; Runs locally</li><li>&#10003; No account</li><li>&#10003; No telemetry</li><li>&#10003; Hash-pinned download</li>
-    </ul>
-    <p style="font-size: 14px; color: #475467; margin: 10px 0 0">Free. Needs Claude Code and Python 3.9+.</p>
+    <p style="font-size: 15px; color: #475467; margin: 18px 0 0">Free forever, no account, no telemetry. Needs Claude Code and Python 3.9+.</p>
   </div>
 
   <div style="position: relative; max-width: 1040px; margin: 0 auto; padding: 16px 24px 88px">
@@ -103,48 +100,9 @@ a:focus-visible,button:focus-visible{outline:4px solid #ffbe2e;outline-offset:2p
   </div>
 </section>
 
-<section id="trust" style="background: #f6f7f9; border-top: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea">
-  <div style="max-width: 1120px; margin: 0 auto; padding: 88px 24px">
-  <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">Safe to install</p>
-  <h2 style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 16px; max-width: 760px">Nothing hidden. Every part is yours to check.</h2>
-  <p style="margin: 0 0 36px; max-width: 760px; color: #344054">No software can honestly promise zero risk, so we don't ask you to take our word for it. Every part of Atestra is easy to inspect before you install it.</p>
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px">
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff">
-      <h3 style="font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em">Read every line</h3>
-      <p style="margin: 0; color: #344054; font-size: 17px">The whole plugin is plain Python and shell scripts under the Apache-2.0 licence, with no compiled or obfuscated code. <a href="https://github.com/jwhits24/atestra">Browse the source on GitHub</a>.</p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff">
-      <h3 style="font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em">Runs only on your machine</h3>
-      <p style="margin: 0; color: #344054; font-size: 17px">There are no Atestra servers. Your policy, keys and receipts stay in Claude Code's plugin data folder on your computer. No account, no sign-up, no telemetry. Reports and backups are off until you or your admin turn them on.</p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff">
-      <h3 style="font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em">Only the connections you choose</h3>
-      <p style="margin: 0; color: #344054; font-size: 17px">On first run it installs two pinned Python packages, cryptography 51.0.1 and mcp 2.3.0, from PyPI into its own private environment. After that, it only connects to the email server, Slack channel or storage you set up for reports.</p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff">
-      <h3 style="font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em">Hash-pinned download</h3>
-      <p style="margin: 0; color: #344054; font-size: 17px">The plugin listing pins the exact SHA-256 of the plugin zip. The zip is built reproducibly from the public repo, so you can rebuild it yourself and check that the hashes match. Each <a href="https://github.com/jwhits24/atestra/releases">GitHub release</a> also carries signed build provenance you can check with <code style="font-family: 'JetBrains Mono', monospace">gh attestation verify</code>.</p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff">
-      <h3 style="font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em">Tested and scanned in the open</h3>
-      <p style="margin: 0 0 14px; color: #344054; font-size: 17px">Every change runs the test suite in <a href="https://github.com/jwhits24/atestra/actions">public CI</a>. CodeQL scans the code, and OpenSSF Scorecard grades the project's security practices in public. These are automated checks, not an audit. Report problems privately through our <a href="https://github.com/jwhits24/atestra/blob/main/SECURITY.md">security policy</a>.</p>
-      <p style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 600">
-        <a href="https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">OpenSSF Scorecard</a>
-        <a href="https://github.com/jwhits24/atestra/actions/workflows/codeql.yml" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">CodeQL</a>
-        <a href="https://github.com/jwhits24/atestra/attestations" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">Build provenance</a>
-      </p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff">
-      <h3 style="font-size: 20px; margin: 0 0 8px; letter-spacing: -0.01em">Easy to remove</h3>
-      <p style="margin: 0; color: #344054; font-size: 17px">Run <code style="font-family: 'JetBrains Mono', monospace">/plugin uninstall atestra@atestra</code> and restart Claude Code. Atestra keeps all of its files inside Claude Code's plugin folders.</p>
-    </div>
-  </div>
-  </div>
-</section>
-
 <section style="max-width: 1120px; margin: 0 auto; padding: 88px 24px">
   <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">What Atestra does</p>
-  <h2 style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 40px; max-width: 720px">Proof of what your agent did, on top of Claude's own controls</h2>
+  <h2 style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 40px; max-width: 720px">Guardrails your agent cannot talk its way around</h2>
   <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px">
     <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 28px; background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,0.04)">
       <div style="width: 44px; height: 44px; border-radius: 12px; background: #e7f5f1; display: flex; align-items: center; justify-content: center; margin-bottom: 20px"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2f7a6b" stroke-width="2"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"></path><path d="M8.5 12l2.5 2.5 4.5-5"></path></svg></div>
@@ -183,78 +141,6 @@ a:focus-visible,button:focus-visible{outline:4px solid #ffbe2e;outline-offset:2p
         <h3 style="font-size: 20px; margin: 0 0 8px">Record the decision</h3><p style="margin: 0; font-size: 17px; color: #344054">A signed receipt joins the audit chain. Anyone can check it with Atestra's public key.</p></li>
     </ol>
   </div>
-</section>
-
-<section id="admins" style="max-width: 1120px; margin: 0 auto; padding: 88px 24px">
-  <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">For admins</p>
-  <h2 style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 16px; max-width: 760px">Reports and alerts your whole team can read</h2>
-  <p style="margin: 0 0 36px; max-width: 760px; color: #344054">Roll Atestra out to every Claude Code user, then get a daily summary by email, real-time Slack updates and signed backups in storage you own. Everything is sent straight from each machine to your own accounts, never through us.</p>
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 56px">
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff; display: flex; flex-direction: column; gap: 10px">
-      <div style="display: flex; justify-content: space-between; gap: 12px; align-items: flex-start"><h3 style="font-size: 20px; margin: 0; letter-spacing: -0.01em">Roll it out to everyone</h3><span style="display: inline-block; background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; flex: none">Available</span></div>
-      <p style="margin: 0; color: #344054; font-size: 17px; flex: 1">One managed settings file installs Atestra for every employee and stops them switching it off. Add a recommended or strict organisation policy that can only tighten the rules.</p>
-      <p style="margin: 0; font-size: 16px"><a href="https://github.com/jwhits24/atestra/blob/main/admin/README.md">Admin starter kit</a></p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff; display: flex; flex-direction: column; gap: 10px">
-      <div style="display: flex; justify-content: space-between; gap: 12px; align-items: flex-start"><h3 style="font-size: 20px; margin: 0; letter-spacing: -0.01em">Daily email summaries</h3><span style="display: inline-block; background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; flex: none">Available</span></div>
-      <p style="margin: 0; color: #344054; font-size: 17px; flex: 1">A report for each machine by email: calls allowed, sent for approval and blocked, every denial with its reason, and whether the record verifies. A readable HTML report and a CSV come attached.</p>
-      <p style="margin: 0; font-size: 16px"><a href="/samples/atestra-sample-daily-email.txt">Sample email</a></p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff; display: flex; flex-direction: column; gap: 10px">
-      <div style="display: flex; justify-content: space-between; gap: 12px; align-items: flex-start"><h3 style="font-size: 20px; margin: 0; letter-spacing: -0.01em">Real-time Slack updates</h3><span style="display: inline-block; background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; flex: none">Available</span></div>
-      <p style="margin: 0; color: #344054; font-size: 17px; flex: 1">Blocked calls and approval requests post to a Slack channel seconds after they happen. Choose blocks only, blocks and approvals, or every call.</p>
-      <p style="margin: 0; font-size: 16px"><a href="/samples/atestra-sample-slack.txt">Sample Slack posts</a></p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff; display: flex; flex-direction: column; gap: 10px">
-      <div style="display: flex; justify-content: space-between; gap: 12px; align-items: flex-start"><h3 style="font-size: 20px; margin: 0; letter-spacing: -0.01em">Automatic cloud backups</h3><span style="display: inline-block; background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; flex: none">Available</span></div>
-      <p style="margin: 0; color: #344054; font-size: 17px; flex: 1">Every machine's log backs itself up on a schedule to Google Drive, OneDrive, Dropbox or iCloud through their synced folders, or straight to Amazon S3, Google Cloud Storage, Azure Blob, Cloudflare R2, Backblaze B2, Wasabi or MinIO. Each backup is signed and tamper-evident, with readable HTML and CSV copies alongside.</p>
-      <p style="margin: 0; font-size: 16px"><a href="https://github.com/jwhits24/atestra/blob/main/admin/REPORTING.md">Reporting guide</a></p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff; display: flex; flex-direction: column; gap: 10px">
-      <div style="display: flex; justify-content: space-between; gap: 12px; align-items: flex-start"><h3 style="font-size: 20px; margin: 0; letter-spacing: -0.01em">Self-hosted admin console</h3><span style="display: inline-block; background: #eaf0ff; color: #1d3a8a; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; flex: none">Coming soon</span></div>
-      <p style="margin: 0; color: #344054; font-size: 17px; flex: 1">See every machine's reports in one place, on your own AWS, Azure or Google Cloud account, with deploy templates for each.</p>
-      <p style="margin: 0; font-size: 16px"><a href="https://github.com/jwhits24/atestra/pull/6">Follow progress</a></p>
-    </div>
-    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px; background: #fff; display: flex; flex-direction: column; gap: 10px">
-      <div style="display: flex; justify-content: space-between; gap: 12px; align-items: flex-start"><h3 style="font-size: 20px; margin: 0; letter-spacing: -0.01em">Roles from your identity provider</h3><span style="display: inline-block; background: #eef0f3; color: #344054; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600; white-space: nowrap; flex: none">Planned</span></div>
-      <p style="margin: 0; color: #344054; font-size: 17px; flex: 1">Map teams and roles from your identity provider to Atestra policies, for access reviews.</p>
-      <p style="margin: 0; font-size: 16px"><a href="https://github.com/jwhits24/atestra/pull/3">Follow progress</a></p>
-    </div>
-  </div>
-
-  <h3 id="samples" style="font-size: 28px; letter-spacing: -0.015em; margin: 0 0 8px">Sample reports</h3>
-  <p style="margin: 0 0 24px; max-width: 760px; color: #344054">Real output from Atestra, with example names and paths. Open them to see exactly what your team would get.</p>
-  <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
-    <a href="/samples/atestra-sample-report.html" style="flex: 1.3 1 420px; min-width: 0; display: block; border: 1px solid #e3e6ea; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 40px -24px rgba(15,42,71,0.35)"><img src="/samples/atestra-sample-report.jpg" alt="Sample Atestra activity report for one machine: record verified, 27 tool calls checked, 19 allowed, 4 sent for approval, 4 blocked, followed by a table of calls that need a look." style="display: block; width: 100%; height: auto"></a>
-    <div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
-      <div style="background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; overflow: hidden">
-        <div style="padding: 12px 18px; border-bottom: 1px solid #e3e6ea; font-weight: 700"># ai-agent-alerts <span style="font-weight: 400; color: #475467; font-size: 15px">· Slack, real time</span></div>
-        <div style="padding: 16px 18px; display: flex; gap: 12px">
-          <span aria-hidden="true" style="flex: none; width: 36px; height: 36px; border-radius: 8px; background: #0f2a47; color: #7fe0c8; display: flex; align-items: center; justify-content: center; font-weight: 800">A</span>
-          <div style="min-width: 0; font-size: 16px; color: #1d2939">
-            <p style="margin: 0 0 4px"><strong>Atestra</strong> <span style="color: #667085; font-size: 13px">APP 14:08</span></p>
-            <p style="margin: 0 0 4px"><strong>Atestra</strong> <code style="font-family: 'JetBrains Mono', monospace; font-size: 14px; background: #f1f3f6; padding: 1px 4px">dev-laptop-07</code>: 1 new tool call</p>
-            <p style="margin: 0; overflow-wrap: anywhere">#40 14:08 UTC <strong style="color: #b42318">DENIED</strong> Bash: <code style="font-family: 'JetBrains Mono', monospace; font-size: 14px">rm -rf ~/</code> (reason: recursive delete of root or home directory)</p>
-          </div>
-        </div>
-      </div>
-      <div style="background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; overflow: hidden">
-        <div style="padding: 12px 18px; border-bottom: 1px solid #e3e6ea; font-size: 15px; color: #475467"><strong style="color: #0b1a2e">[Atestra] Daily report for dev-laptop-07</strong><br>To: it-security@example.com · 23:59 UTC</div>
-        <div style="padding: 14px 18px; font: 14px/1.7 'JetBrains Mono', monospace; color: #1d2939; white-space: pre; overflow-x: auto">Receipt chain: <span style="color: #0d4a35; font-weight: 600">VALID</span>
-Tool calls:  ALLOWED 19 · ASK_HUMAN 4 · DENIED 4
-#28 DENIED    Write .env (secrets file)
-#39 DENIED    git push --force origin main
-#41 ASK_HUMAN npm publish
-Attached: report.html, activity.csv</div>
-      </div>
-    </div>
-  </div>
-  <ul style="list-style: none; margin: 24px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 28px; font-size: 17px">
-    <li><a href="/samples/atestra-sample-report.html">HTML report</a></li>
-    <li><a href="/samples/atestra-sample-activity.csv">CSV of every tool call</a></li>
-    <li><a href="/samples/atestra-sample-daily-email.txt">Daily email</a></li>
-    <li><a href="/samples/atestra-sample-slack.txt">Slack posts</a></li>
-  </ul>
 </section>
 
 <section id="evidence" style="max-width: 1120px; margin: 0 auto; padding: 88px 24px">
@@ -301,6 +187,34 @@ Attached: report.html, activity.csv</div>
   </div>
 </section>
 
+<section id="reviews" aria-labelledby="reviews-h" style="max-width: 1120px; margin: 0 auto; padding: 0 24px 96px">
+  <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">Reviews from GitHub</p>
+  <h2 id="reviews-h" style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 16px; max-width: 760px">What people who tried it say</h2>
+  <p style="margin: 0 0 32px; color: #344054; max-width: 760px">Every review here is a public GitHub issue that you can open and check. We show them as written, including low ratings. Reviews by the project's maintainers are left out, and nothing is added by hand.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 28px">
+    <div style="flex: 1 1 200px; background: #f6f7f9; border: 1px solid #e3e6ea; border-radius: 16px; padding: 20px 24px">
+      <div style="font-size: 15px; color: #475467">Average rating</div>
+      <div style="font-size: 34px; font-weight: 800; letter-spacing: -0.02em" data-rv-avg>&ndash;</div>
+      <div style="font-size: 15px; color: #475467" data-rv-count>Loading&hellip;</div>
+    </div>
+    <div style="flex: 1 1 200px; background: #f6f7f9; border: 1px solid #e3e6ea; border-radius: 16px; padding: 20px 24px">
+      <div style="font-size: 15px; color: #475467">GitHub stars</div>
+      <div style="font-size: 34px; font-weight: 800; letter-spacing: -0.02em" data-rv-stars>&ndash;</div>
+      <div style="font-size: 15px; color: #475467"><a href="https://github.com/jwhits24/atestra/stargazers">See who starred it</a></div>
+    </div>
+    <div style="flex: 2 1 320px; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 4px 0">
+      <a href="https://github.com/jwhits24/atestra/issues/new?template=review.yml" style="display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border-radius: 999px; background: #0f2a47; color: #fff; text-decoration: none; font-weight: 700; font-size: 18px">Write a review on GitHub</a>
+      <a href="https://github.com/jwhits24/atestra/issues?q=label%3Areview" style="text-align: center; font-size: 16px">Read all reviews on GitHub</a>
+    </div>
+  </div>
+  <ul data-rv-list style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px"></ul>
+  <div data-rv-empty hidden style="border: 1px dashed #c4ccd6; border-radius: 16px; padding: 28px 24px; color: #344054">
+    <strong style="display: block; color: #101828; margin-bottom: 4px">No reviews yet</strong>
+    Atestra is new, so this list starts empty. If you've used it, you can write the first review. You need a free GitHub account, and it takes about two minutes.
+  </div>
+  <p style="margin: 16px 0 0; font-size: 15px; color: #475467" data-rv-note aria-live="polite">Loading from GitHub&hellip;</p>
+</section>
+
 <section id="open-source" style="background: #f6f7f9; border-top: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; margin-bottom: 96px">
   <div style="max-width: 1120px; margin: 0 auto; padding: 88px 24px; display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
     <div style="flex: 1 1 380px; min-width: 0">
@@ -324,6 +238,17 @@ Attached: report.html, activity.csv</div>
         <span style="flex: none; width: 40px; height: 40px; border-radius: 10px; background: #f1ecff; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#6941c6" stroke-width="2"><path d="M4 20V6M4 6h11l-2 3.5 2 3.5H4"></path></svg></span>
         <span><strong style="display: block; font-size: 19px; margin-bottom: 4px">Follow the public roadmap</strong><span style="font-size: 17px; color: #344054">Milestones are in the README roadmap; open questions live in GitHub issues. Ideas and critiques are welcome.</span></span>
       </a>
+      <div style="display: flex; gap: 18px; align-items: flex-start; background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; padding: 22px 24px; color: #101828">
+        <span style="flex: none; width: 40px; height: 40px; border-radius: 10px; background: #e7f5f1; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2f7a6b" stroke-width="2"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"></path><path d="M8.5 12l2.5 2.5 4.5-5"></path></svg></span>
+        <span><strong style="display: block; font-size: 19px; margin-bottom: 4px">Check the security signals</strong><span style="display: block; font-size: 17px; color: #344054; margin-bottom: 10px">CodeQL scans every change, OpenSSF Scorecard grades the project's practices in public, and each release zip carries signed build provenance. These are automated checks, not an audit.</span>
+          <span style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 600">
+            <a href="https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">OpenSSF Scorecard</a>
+            <a href="https://github.com/jwhits24/atestra/actions/workflows/codeql.yml" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">CodeQL</a>
+            <a href="https://github.com/jwhits24/atestra/attestations" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">Build provenance</a>
+            <a href="https://github.com/jwhits24/atestra/blob/main/SECURITY.md" style="border: 1px solid #c9d3dd; border-radius: 999px; padding: 3px 12px; text-decoration: none">Security policy</a>
+          </span>
+        </span>
+      </div>
     </div>
   </div>
 </section>
@@ -347,6 +272,7 @@ Attached: report.html, activity.csv</div>
     <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px">
       <li><a href="/install">Install</a></li>
       <li><a href="#status">Project status</a></li>
+      <li><a href="#reviews">Reviews</a></li>
       <li><a href="https://github.com/jwhits24/atestra">Source code</a></li><li><a href="https://github.com/jwhits24/atestra/blob/main/SECURITY.md">Security</a></li>
     </ul>
     <p style="margin: 0; color: #475467">Open source under Apache-2.0. Not affiliated with any government.</p>
@@ -355,6 +281,71 @@ Attached: report.html, activity.csv</div>
 </div>
 <script>
 document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var c=b.previousElementSibling;navigator.clipboard.writeText(c.innerText.trim()).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)})})});
+</script>
+<script>
+(function(){
+  // Reviews come only from public GitHub issues made with the review form (label "review").
+  var root=document.getElementById('reviews'); if(!root) return;
+  var API='https://api.github.com/repos/jwhits24/atestra';
+  var HIDE={spam:1,invalid:1,duplicate:1,hidden:1};
+  var STAFF={OWNER:1,MEMBER:1,COLLABORATOR:1};
+  function q(a){return root.querySelector('['+a+']')}
+  function sections(body){
+    var out={},parts=(body||'').split(/^###\s+(.+)$/m);
+    for(var i=1;i<parts.length;i+=2){var v=parts[i+1].trim();out[parts[i].trim()]=v==='_No response_'?'':v}
+    return out;
+  }
+  function parse(issues){
+    var seen={},list=[];
+    (issues||[]).forEach(function(it){
+      if(it.pull_request||it.state_reason==='not_planned'||STAFF[it.author_association]) return;
+      var names=(it.labels||[]).map(function(l){return (l.name||'').toLowerCase()});
+      if(names.indexOf('review')<0||names.some(function(n){return HIDE[n]})) return;
+      var f=sections(it.body),m=/^([1-5])\b/.exec(f['Rating']||'');
+      if(!m||!/-\s*\[x\]/i.test(f['Show on atestra.io']||'')) return;
+      var who=it.user&&it.user.login; if(!who||seen[who]) return; seen[who]=1;
+      list.push({rating:+m[1],text:f['What worked for you']||'',use:f['How you use it']||'',who:who,url:it.html_url,n:it.number,date:it.created_at});
+    });
+    return list;
+  }
+  function el(tag,css,text){var e=document.createElement(tag);if(css)e.style.cssText=css;if(text!=null)e.textContent=text;return e}
+  function stars(r){var s=el('span','color:#b7791f;font-size:20px;letter-spacing:2px','\u2605\u2605\u2605\u2605\u2605'.slice(0,r)+'\u2606\u2606\u2606\u2606\u2606'.slice(r));s.setAttribute('aria-hidden','true');return s}
+  function render(d,live){
+    q('data-rv-stars').textContent=typeof d.stars==='number'?d.stars.toLocaleString('en'):'\u2013';
+    var list=parse(d.issues),ul=q('data-rv-list');ul.textContent='';
+    q('data-rv-empty').hidden=list.length>0;
+    q('data-rv-count').textContent=list.length+(list.length===1?' review':' reviews');
+    q('data-rv-avg').textContent='No ratings yet';
+    if(list.length){var avg=list.reduce(function(a,b){return a+b.rating},0)/list.length;q('data-rv-avg').textContent=avg.toFixed(1)+' out of 5'}
+    list.slice(0,6).forEach(function(r){
+      var li=el('li','background:#fff;border:1px solid #e3e6ea;border-radius:16px;padding:22px 24px;display:flex;flex-direction:column;gap:10px');
+      var top=el('div','display:flex;align-items:center;gap:10px');top.appendChild(stars(r.rating));top.appendChild(el('span','font-size:15px;color:#475467',r.rating+' out of 5'));li.appendChild(top);
+      var t=r.text.replace(/\s+/g,' ');if(t.length>280)t=t.slice(0,277)+'\u2026';
+      if(t) li.appendChild(el('p','margin:0;font-size:17px;color:#101828','\u201c'+t+'\u201d'));
+      var meta=el('p','margin:auto 0 0;font-size:15px;color:#475467');
+      meta.appendChild(document.createTextNode('@'+r.who+(r.use?' \u00b7 '+r.use:'')+' \u00b7 '));
+      var a=el('a','', 'Read on GitHub (#'+r.n+')');if(/^https:\/\/github\.com\//.test(r.url||''))a.href=r.url;meta.appendChild(a);
+      li.appendChild(meta);ul.appendChild(li);
+    });
+    var note=list.length>6?'Showing the 6 newest of '+list.length+'. ':'';
+    q('data-rv-note').textContent=note+(live?'Live from GitHub.':'From GitHub as of '+new Date(d.fetched_at).toLocaleDateString('en',{day:'numeric',month:'long',year:'numeric'})+'.');
+  }
+  function j(u){return fetch(u,{headers:{Accept:'application/vnd.github+json'}}).then(function(r){if(!r.ok)throw r.status;return r.json()})}
+  // Page through every review issue (up to 1,000) so the count and average cover all of them.
+  function all(page,acc){
+    return j(API+'/issues?labels=review&state=all&per_page=100&sort=created&direction=desc&page='+page).then(function(x){
+      acc=acc.concat(x);return x.length===100&&page<10?all(page+1,acc):acc});
+  }
+  Promise.all([j(API),all(1,[])])
+    .then(function(x){render({stars:x[0].stargazers_count,issues:x[1]},true)})
+    .catch(function(){
+      j('/reviews.json').then(function(d){if(!d.ok)throw 0;render(d,false)})
+        .catch(function(){
+          q('data-rv-count').textContent='Not available right now';
+          q('data-rv-note').textContent="Couldn't reach GitHub just now, so we can't show reviews here. You can read every review on GitHub.";
+        });
+    });
+})();
 </script>
 </body>
 </html>
