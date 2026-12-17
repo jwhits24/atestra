@@ -1,0 +1,15 @@
+#!/bin/sh
+# Send Atestra the same PreToolUse JSON Claude Code sends for a Bash call.
+# If Atestra allows it and it is on the safe list below, run it for real and send the PostToolUse
+# hook its actual output. Anything else is never executed, even if a future policy allows it.
+cmd="$1"; id="t$(date +%s%N)"
+payload=$(python3 -I -c 'import json,sys,os; print(json.dumps({"session_id":os.environ["SID"],"hook_event_name":sys.argv[3],"tool_name":"Bash","tool_input":{"command":sys.argv[1]},"tool_use_id":sys.argv[2],"cwd":os.getcwd(),**({"tool_response":{"stdout":sys.argv[4],"stderr":""}} if len(sys.argv)>4 else {})}))' "$cmd" "$id" PreToolUse)
+out=$(printf '%s' "$payload" | sh "$CLAUDE_PLUGIN_ROOT/scripts/run.sh" pre)
+if [ -z "$out" ]; then
+  echo "atestra: allow (no objection; Claude Code's own permission rules still apply)"
+  case "$cmd" in ls|pwd|"git status") ;; *) echo "(demo: not executing \"$cmd\")"; exit 0;; esac
+  res=$(sh -c "$cmd" 2>&1); printf '%s\n' "$res"
+  python3 -I -c 'import json,sys,os; print(json.dumps({"session_id":os.environ["SID"],"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"tool_use_id":sys.argv[2],"cwd":os.getcwd(),"tool_response":{"stdout":sys.argv[3],"stderr":""}}))' "$cmd" "$id" "$res" | sh "$CLAUDE_PLUGIN_ROOT/scripts/run.sh" post
+else
+  printf '%s' "$out" | python3 -I -c 'import json,sys; h=json.load(sys.stdin)["hookSpecificOutput"]; print("atestra:", h["permissionDecision"]); print("  " + h["permissionDecisionReason"])'
+fi
