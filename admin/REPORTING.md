@@ -66,6 +66,7 @@ Leave out any section you don't want. With no `report_email_to`, no email; with 
 | `realtime_events` | `off`, `denied`, `denied_and_approvals` (default) or `all` |
 | `realtime_email` | `true` to also email the real-time log, batched at most every 5 minutes |
 | `include_details` | `false` to leave commands and file paths out of reports and alerts (tool names and reasons stay). Secrets in commands are always masked |
+| `readable_copies` | `true` (default) attaches a readable HTML report and a CSV of every tool call to the report email, and saves an `.html` and `.csv` next to each backup segment. `false` sends only the signed JSON |
 | `machine_label` | How a machine appears in reports. Defaults to `user@hostname` |
 | `backup_type` | `none`, `s3`, `azure_blob` or `folder` |
 | `backup_target` | S3 bucket name, Azure container URL (`https://ACCOUNT.blob.core.windows.net/CONTAINER`, no token), or a folder path |

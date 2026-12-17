@@ -89,6 +89,12 @@
       "description": "Reports and alerts show each flagged call's command or file path, with secrets masked. Turn off to send only tool names and reasons.",
       "default": true
     },
+    "readable_copies": {
+      "type": "boolean",
+      "title": "Readable report and spreadsheet",
+      "description": "Attach an HTML report and a CSV to the report email, and save them next to each backup. The signed JSON stays the record.",
+      "default": true
+    },
     "machine_label": {
       "type": "string",
       "title": "Name for this machine",

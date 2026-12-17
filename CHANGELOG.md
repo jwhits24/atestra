@@ -8,6 +8,7 @@ Log delivery: cloud backups, daily reports and a real-time action log, configura
 - Reports by email and/or Slack (daily by default) with decisions, denials and approval requests, chain status, backup health and a signed checkpoint. An invalid chain sends an alert at once.
 - Real-time log of denials and approval requests (or every call) to Slack seconds after the call, and optionally batched email.
 - Settings come from plugin options (`userConfig`), so an admin can set them for everyone in managed settings `pluginConfigs`, or from `delivery-setup` run in a terminal. New `admin/REPORTING.md` for organization rollout.
+- Readable copies: the report email carries an HTML report page (verified badge, counts, a "Needs a look" table, every call by session, backups, signed checkpoint) and a CSV for Excel or Google Sheets; each backup segment gets the same `.html` and `.csv` beside it. CSV cells that would run as spreadsheet formulas are kept as text. Option `readable_copies` turns them off.
 - Each backup, report and alert is written to the receipt chain as a `delivery` receipt. Secrets are kept out of receipts, reports and error messages.
 - Guard: Claude's tools can't read `delivery-secrets.json` or Claude Code's credential store; reading managed settings asks first while delivery options are set; `delivery-now` asks first.
 - New `/atestra:report` skill. 23 new tests (80 hook tests in total) against local S3, Azure, SMTP and Slack stand-ins.
