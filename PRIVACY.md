@@ -9,12 +9,12 @@ Atestra is an open-source (Apache-2.0) plugin for Claude Code. It runs entirely 
 To do its job, Atestra writes a signed receipt for each tool call Claude Code makes while the plugin is enabled. A receipt holds:
 
 - the tool name and the decision (allowed, denied, or sent to you for approval) with its reason;
-- a short summary of the call's input, at most 200 characters (for example the command or file path), with tokens, passwords, auth headers, URL credentials and private keys masked;
+- a short summary of the call's input, at most 200 characters, with tokens, passwords, auth headers, URL credentials and private keys masked. For shell, file and web tools this is the command, file path, URL, search pattern or query. For other tools (for example MCP tools, or the Agent tool that starts a subagent) it is the first 200 characters of the call's arguments, which can include part of a task prompt or text the tool was given;
 - the SHA-256 hash of the full input and of the tool's result, not the input or result itself;
 - for a failed call, the first 300 characters of the error message, masked the same way;
 - the working directory, the time, the Claude Code session ID and the session's agent ID.
 
-It does not store file contents, tool output, your prompts or Claude's replies.
+It does not store tool output, Claude's replies or your conversation, and it never stores a file's full contents or a tool's full input beyond the 200-character summary above.
 
 ## Where it is stored and for how long
 
