@@ -3,6 +3,7 @@ and that a machine's segments join into one unbroken chain from receipt 1."""
 from .crypto import canonical, fingerprint, sha256_hex, verify
 
 SEGMENT_FORMAT = 'atestra-segment-v1'
+MAX_TIMESTAMP = 253402300799           # 9999-12-31 23:59:59 UTC, the last second every platform can format
 SEGMENT_KEYS = ('format', 'audience', 'from_seq', 'count', 'previous_hash', 'head_hash',
                 'gateway_key_fingerprint', 'exported_at', 'atestra_version')
 
@@ -21,6 +22,7 @@ def verify_segment(seg):
         for k in ('from_seq', 'count', 'exported_at'):
             if not isinstance(seg.get(k), int) or isinstance(seg.get(k), bool): return False, f'"{k}" is not a whole number'
         if seg['from_seq'] < 1 or seg['count'] < 0: return False, 'impossible receipt range'
+        if not 0 <= seg['exported_at'] <= MAX_TIMESTAMP: return False, 'export time out of range'
         if seg.get('format') != SEGMENT_FORMAT: return False, f"unknown format {seg.get('format')!r}"
         pub = seg['gateway_public_key']; fp = fingerprint(pub)
         if seg.get('gateway_key_fingerprint') != fp: return False, 'segment names a different gateway key'

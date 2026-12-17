@@ -1,0 +1,3 @@
+#!/bin/sh
+# Shorthand used in the demo recording: runs the plugin's own launcher, like the /atestra:* skills do.
+exec sh "$CLAUDE_PLUGIN_ROOT/scripts/run.sh" "$@"

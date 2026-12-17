@@ -22,7 +22,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-VERSION = '1.4.0'
+VERSION = '1.4.1'
 AUDIENCE = 'atestra-claude-code-v1'
 ASSURANCE = 'software_demo_only'
 CHALLENGE_TTL = 60
@@ -78,6 +78,12 @@ _REDACTIONS = [
     (re.compile(r'(\bsshpass\s+-p\s*)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
     (re.compile(r'(?i)(PGPASSWORD=|MYSQL_PWD=)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
 ]
+
+# Whole structures that the word pass could cut in half (a PEM block's opening line, a URL's "@") are
+# masked on the original text first.
+_PEM = _REDACTIONS[0][0]
+_URL_USERINFO = re.compile(r'(\b[A-Za-z][\w+.-]*://[^/\s:@\'"]+:)(?:' + _Q.replace('|$', '') + r'|[^@\s\'"/])+@')
+_URL_WORD = re.compile(r'^([A-Za-z][\w+.-]*://[^/:@\s]*:)(.*)@([^@]*)$', re.S)
 
 _OPS = ' \t\r\n;&|()<>`'
 _KEYNAME = re.compile(r'(?i)(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*$')
@@ -135,6 +141,9 @@ def _mask_words(text):
         elif re.match(r'(?i)--(?:user)=', v) and ':' in v: rep = v.split(':', 1)[0] + ':[REDACTED]'
         elif ctx & {'mysql', 'sshpass'} and v.startswith('-p') and len(v) > 2: rep = '-p[REDACTED]'
         elif v.startswith('-u') and ':' in v and len(v) > 2: rep = v.split(':', 1)[0] + ':[REDACTED]'
+        elif _URL_WORD.match(v):  # the whole password in https://user:password@host, whatever it contains
+            u = _URL_WORD.match(v); m = _KEYVAL.match(u.group(3))
+            rep = u.group(1) + '[REDACTED]@' + (m.group(1) + '[REDACTED]' if m and m.group(2) else u.group(3))
         else:
             m = _KEYVAL.match(v)
             if m and m.group(2): rep = m.group(1) + '[REDACTED]'
@@ -148,6 +157,8 @@ def redact(text):
     # First by shell argument (exact boundaries), then the pattern table over the result for anything
     # that isn't a shell command (JSON, error output, PEM blocks, tokens with a known format). Each
     # pass can only mask more.
+    text = _PEM.sub('[REDACTED PRIVATE KEY]', text)
+    text = _URL_USERINFO.sub(r'\1[REDACTED]@', text)
     text = _mask_words(text)
     text = re.sub(r'(?<!\\)((?:\\\\)*)\\\r?\n', r'\1', text)
     for pattern, repl in _REDACTIONS: text = pattern.sub(repl, text)
@@ -459,13 +470,21 @@ def _seg_match(name, pattern):
     if name.startswith('.') and not pattern.startswith('.'): return False
     return fnmatch.fnmatchcase(name, pattern)
 
+_BRACE_BUDGET = 65536   # characters of brace-expanded command text the glob check will build
+
 def _glob_names(command, targets, cwd=None):
     """'deny' if a glob in a shell command could match a target folder or something inside it, 'ask' if it
     could match a folder that holds one (only for destructive commands), else None."""
     homes = {str(Path.home()).rstrip('/').lower(), str(Path.home().resolve()).rstrip('/').lower()}
     text = re.sub(r'[\'"]', '', command.lower().replace('\\\n', ' '))
+    if not re.search(r'[*?\[]', text): return None   # brace expansion never adds a wildcard
     brace = re.compile(r'(\S*?)\{([^{}\s]*,[^{}\s]*)\}(\S*)')   # expand simple {a,b} the way the shell would
     for _ in range(8):
+        # Work out how long the expansion would be before building it: nested or repeated brace groups
+        # multiply, so past a fixed budget a person decides instead of the guard allocating the result.
+        grow = sum((m.group(2).count(',') + 1) * (len(m.group(1)) + len(m.group(3)) + 1) + len(m.group(2)) - len(m.group(0))
+                   for m in brace.finditer(text))
+        if len(text) + grow > _BRACE_BUDGET: return 'ask'
         new = brace.sub(lambda m: ' '.join(m.group(1) + alt + m.group(3) for alt in m.group(2).split(',')), text)
         if new == text: break
         text = new

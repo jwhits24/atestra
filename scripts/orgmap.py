@@ -126,6 +126,14 @@ def assign(person, mapping, catalog):
 
 # ---------------------------------------------------------------- directory input
 
+def csv_cell(v):
+    """Directory fields are written by employees (their own name, title, department), so a cell that a
+    spreadsheet would run as a formula is prefixed with ' to keep it text, however it is padded."""
+    v = '' if v is None else str(v)
+    v = v.replace('\r', ' ').replace('\n', ' ')
+    stripped = v.lstrip(' \t\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\xa0\u3000')
+    return "'" + v if stripped[:1] in ('=', '+', '-', '@', '|', '%') or v[:1] in ('\t', '\r') else v
+
 def _split_groups(value):
     return [g.strip() for g in re.split(r'[;|]', value or '') if g.strip()]
 
@@ -320,9 +328,10 @@ def main(argv):
                     w = csv.writer(f)
                     w.writerow(['email', 'name', 'department', 'title', 'groups', 'role', 'matched_rule', 'also_matched', 'sod_conflicts', 'reviewer_decision'])
                     for r in res['people']:
-                        w.writerow([r['email'], r['name'], r['department'], r['title'], ';'.join(r['groups']), r['role'], r['rule'],
-                                    ';'.join(r['also_matched']), ' | '.join(r['sod_conflicts']), ''])
-            if opts.get('json'): print(json.dumps(res, indent=2)); return 0
+                        w.writerow([csv_cell(v) for v in (r['email'], r['name'], r['department'], r['title'], ';'.join(r['groups']), r['role'], r['rule'],
+                                                         ';'.join(r['also_matched']), ' | '.join(r['sod_conflicts']), '')])
+            # The exit status is the separation-of-duties gate, whatever the output format.
+            if opts.get('json'): print(json.dumps(res, indent=2)); return 1 if res['sod_conflicts'] else 0
             total = len(res['people'])
             print(f"{total} active people mapped, {len(res['inactive'])} inactive skipped.\n")
             for role in ranking(catalog):

@@ -3,14 +3,29 @@ verifies: every backup file must carry a valid gateway signature, a machine's fi
 one chain, and the gateway key must be approved for that machine by a record signed with your
 organisation's policy key. The first key a machine ever shows is approved automatically; once a
 machine has any approval, every other key waits for an admin."""
-import gzip, io, json, re, threading, time
+import gzip, io, json, re, sys, threading, time
 from dataclasses import dataclass, field
 
 from .storage import Exists
-from .verify import verify_segment, verify_segments
+from .verify import MAX_TIMESTAMP, SEGMENT_KEYS, verify_segment, verify_segments
 
 MAX_OBJECT = 16 * 1024 * 1024          # one backup file, compressed or not (a day of heavy use is well under 1 MB)
-DEFAULT_BUDGET = 512 * 1024 * 1024     # all backups held in memory; past it, files are left out and their machines marked broken
+DEFAULT_BUDGET = 512 * 1024 * 1024     # memory held by cached backups, measured as Python objects; past it, files are left out and their machines marked broken
+MAX_FOLDER_FILES = 100000              # backup files in one machine/key folder; past it that folder alone is marked broken
+MAX_TRACKED_FILES = 1000000            # backup files tracked in all; past it the rest are counted, not checked, and every page says so
+KEEP_KEYS = SEGMENT_KEYS + ('gateway_public_key', 'checkpoint_signature', 'receipts')
+
+
+def deep_size(obj):
+    """Memory held by parsed JSON (dicts, lists, strings, numbers), counted object by object."""
+    total, stack, seen = 0, [obj], set()
+    while stack:
+        o = stack.pop()
+        if id(o) in seen: continue
+        seen.add(id(o)); total += sys.getsizeof(o)
+        if isinstance(o, dict): stack.extend(o.keys()); stack.extend(o.values())
+        elif isinstance(o, list): stack.extend(o)
+    return total
 NAME = re.compile(r'receipts-\d+-\d+-[0-9TZ]+\.json(\.gz)?$')
 FP16 = re.compile(r'^[0-9a-f]{16}$')
 
@@ -44,9 +59,10 @@ def flatten(machine, fp, r):
     a = req.get('action') if isinstance(req.get('action'), dict) else {}
     s = lambda v: v if isinstance(v, str) else ('' if v is None else str(v)[:500])
     num = lambda v: v if isinstance(v, int) and not isinstance(v, bool) else 0
+    ts = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= MAX_TIMESTAMP else 0
     reasons = b.get('reasons') if isinstance(b.get('reasons'), list) else ([b['error']] if b.get('error') else [])
     return {'machine': machine, 'key': fp[:16], 'seq': num(b.get('seq')), 'kind': s(b.get('kind')), 'decision': s(b.get('decision')),
-            'time': num(b.get('timestamp')), 'tool': s(a.get('tool') or b.get('tool')), 'summary': s(a.get('summary') or b.get('destination')),
+            'time': ts(b.get('timestamp')), 'tool': s(a.get('tool') or b.get('tool')), 'summary': s(a.get('summary') or b.get('destination')),
             'reasons': [s(x) for x in reasons[:20]], 'session': s(a.get('session') or b.get('session')),
             'policy': s(b.get('policy_sha256'))[:12]}
 
@@ -61,8 +77,9 @@ class Index:
         self.console_store = console_store or store
         self.keys_prefix = console_prefix.strip('/') + '/keys/'
         self.refresh_seconds, self.stale_hours, self.clock = refresh_seconds, stale_hours, clock
-        self.cache, self.unreadable, self.sizes, self.budget = {}, {}, {}, budget
-        self.chains, self.events, self.loaded_at, self.error = [], [], 0, None
+        self.cache, self.unreadable, self.sizes, self.budget, self.used = {}, {}, {}, budget, 0
+        self.chains, self.events, self.loaded_at, self.error, self.warning = [], [], 0, None, None
+        self.listed_sizes = {}
         self.forged_records = 0
         self.lock = threading.Lock()
 
@@ -134,34 +151,58 @@ class Index:
 
     def _load(self, key, size):
         """Reads, checks and caches one backup file. Only files that verify on their own are kept in memory,
-        and only while the total stays under the budget; anything else is remembered as a short reason."""
+        and only while the total stays under the budget; anything else is remembered as a short reason.
+        The budget counts everything kept, measured as the Python objects it becomes, and only the signed
+        fields are kept, so padding a file can't make it cost more than it is charged."""
         if key in self.cache or key in self.unreadable: return
         if size > MAX_OBJECT: self.unreadable[key] = 'file too large'; return
-        if sum(self.sizes.values()) + size > self.budget: self.unreadable[key] = 'over the memory budget'; return
+        if self.used + size > self.budget: self.unreadable[key] = 'over the memory budget'; return
         try:
             seg = self._read(key, size)
         except Exception as e:
             self.unreadable[key] = type(e).__name__; return
         ok, info = verify_segment(seg) if isinstance(seg, dict) else (False, 'not a JSON object')
         if not ok: self.unreadable[key] = f'fails verification: {info}'; return
-        weight = len(json.dumps(seg['receipts'], separators=(',', ':')))
-        if sum(self.sizes.values()) + weight > self.budget: self.unreadable[key] = 'over the memory budget'; return
+        seg = {k: seg[k] for k in KEEP_KEYS if k in seg}
+        weight = deep_size(seg)
+        if self.used + weight > self.budget: self.unreadable[key] = 'over the memory budget'; return
         self.cache[key], self.sizes[key] = seg, weight
+        self.used += weight
+
+    def _drop(self, key):
+        self.cache.pop(key, None); self.used -= self.sizes.pop(key, 0)
 
     def _rebuild(self):
-        groups, listed = {}, set()
+        """Never aborts on what machines uploaded: too many files in one folder breaks only that folder,
+        and too many in all leaves files of machines without an approved key unchecked, with a warning on every page."""
+        groups, listed, sizes, skipped, crowded = {}, set(), {}, 0, {}
+        approvals = self.approvals()
         for key, size in self.store.list(self.backup_prefix):
             rest = key[len(self.backup_prefix):].split('/')
             if len(rest) < 3 or not NAME.search(rest[-1]) or not FP16.match(rest[1]): continue
-            listed.add(key)
-            if len(listed) > 200000: raise ValueError('more than 200,000 backup files; archive older ones')
-            self._load(key, size)
-            groups.setdefault((rest[0], rest[1]), []).append(key)
-        for k in [k for k in self.cache if k not in listed]: self.cache.pop(k); self.sizes.pop(k, None)
+            g = (rest[0], rest[1])
+            if g in crowded: crowded[g] += 1; continue
+            known = bool(approvals.get(safe(g[0])))   # machines with an approved key are always tracked
+            if g not in groups and not known and len(listed) >= MAX_TRACKED_FILES: skipped += 1; continue
+            keys = groups.setdefault(g, [])
+            if len(keys) >= MAX_FOLDER_FILES:
+                crowded[g] = len(keys) + 1
+                for k in keys: listed.discard(k)
+                groups[g] = []; continue
+            if not known and len(listed) >= MAX_TRACKED_FILES: skipped += 1; continue
+            keys.append(key); listed.add(key); sizes[key] = size
+        self.warning = (f'{skipped} backup file(s) were not checked because storage holds more than {MAX_TRACKED_FILES:,}; '
+                        'archive older backups and look for a machine uploading junk') if skipped else None
+        self.listed_sizes = sizes
+        for k in [k for k in self.cache if k not in listed]: self._drop(k)
         for k in [k for k in self.unreadable if k not in listed]: self.unreadable.pop(k)
+        # Machines with an approved key are loaded first, so new or unknown folders can't crowd them out of the budget.
+        order = sorted(groups, key=lambda g: (not approvals.get(safe(g[0])), g))
+        for g in order:
+            for key in groups[g]: self._load(key, sizes[key])
         replaced = self.store.replaced(self.backup_prefix) if hasattr(self.store, 'replaced') else set()
-        approvals = self.approvals()
-        chains = [self._chain(m, fp16, keys, replaced, approvals) for (m, fp16), keys in sorted(groups.items())]
+        chains = [self._chain(m, fp16, keys, replaced, approvals) for (m, fp16), keys in sorted(groups.items()) if (m, fp16) not in crowded]
+        chains += [Chain(m, fp16, message=f'{n:,} backup files in one folder, more than {MAX_FOLDER_FILES:,}; none were checked') for (m, fp16), n in sorted(crowded.items())]
         # Trust on first use, decided by durable signed approvals for the machine, not by what loaded this time:
         # a machine that has ever had a key approved never gets another key approved automatically.
         for machine in sorted({c.machine for c in chains}):
