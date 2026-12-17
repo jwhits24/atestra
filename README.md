@@ -72,6 +72,10 @@ Edit `policy.json` in the plugin data folder (path shown by `/atestra:policy`). 
 - **Installs:** at session start, if no suitable Python is found, it creates a venv in the plugin data folder (`${CLAUDE_PLUGIN_DATA}/venv`) and runs `pip install cryptography==51.0.1`, then `pip install "mcp==2.3.0"` for the MCP tools, from PyPI (pypi.org, files.pythonhosted.org). Apart from that, the plugin reaches the network only for backups, reports and alerts you set up (below). The MCP services listen on localhost only.
 - **Stores, locally only:** the MCP gateway's local PKI, registry, receipts and mock orders under `${CLAUDE_PLUGIN_DATA}/server/`; `policy.json`, a gateway receipt-signing key, one agent key per Claude Code session (PEM, file mode 0600), and `atestra.db` (SQLite) holding receipts. Receipts include the tool name, a short summary of its input (the command or file path, with tokens, passwords, bearer headers and private keys masked), the SHA-256 of the full input, and the SHA-256 of the tool's result. Full file contents and tool output are not stored.
 - **Sends:** nothing by default. No telemetry, no accounts, no Atestra servers. If you or your admin turn on backups, reports or the real-time log, Atestra sends receipts and summaries only to the storage, mail server and Slack webhook configured, and records each send as a receipt. Otherwise your audit log leaves your machine only if you export it with `sh scripts/run.sh export`.
+- **Network hosts:** PyPI (`pypi.org`, `files.pythonhosted.org`) for the pinned installs above. Only if you set them up: your S3-compatible storage (`*.amazonaws.com`, `storage.googleapis.com`, `*.r2.cloudflarestorage.com`, `*.backblazeb2.com`, `*.wasabisys.com`, `*.digitaloceanspaces.com`, or the endpoint you enter), your Azure Blob container (`*.blob.core.windows.net`), your Slack webhook (`hooks.slack.com`) and your mail server. These are listed under `network.hosts` in `plugin.json`.
+- **Keeps data:** until you delete it. Claude Code removes the plugin data folder when you uninstall Atestra (unless you pass `--keep-data`).
+
+Full details are in [PRIVACY.md](PRIVACY.md).
 
 ## Rolling it out to a team
 
