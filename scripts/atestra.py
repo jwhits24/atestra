@@ -59,8 +59,8 @@ def verify(public, payload, signature):
 # ---------------------------------------------------------------- redaction
 # Receipts keep a short human-readable summary of each call. Credentials that appear in a command
 # are masked before anything is written; the full input is still bound by its SHA-256.
-# A quoted value runs to its closing quote, skipping backslash-escaped quotes inside "...", and to the end
-# of the text if the quote never closes, so no part of a secret is left behind.
+# In the pattern table below, a quoted value runs to its closing quote, skipping backslash-escaped quotes
+# inside "...", and to the end of the text if the quote never closes.
 _DQ = r'"(?:[^"\\]|\\[\s\S])*(?:"|$)'
 _SQ = r"'[^']*(?:'|$)"
 _Q = f'(?:{_DQ}|{_SQ})'
@@ -79,12 +79,77 @@ _REDACTIONS = [
     (re.compile(r'(?i)(PGPASSWORD=|MYSQL_PWD=)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
 ]
 
+_OPS = ' \t\r\n;&|()<>`'
+_KEYNAME = re.compile(r'(?i)(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*$')
+_KEYVAL = re.compile(r'(?i)^(.*?(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*)(.*)$', re.S)
+_FLAG_NEXT = {'--password', '--passwd', '--token', '--api-key', '--secret', '-u', '--user'}
+
+def _shell_words(s):
+    """Split text into words the way a POSIX shell does: quotes, backslash escapes and backslash-newline
+    continuations (outside quotes and inside "..."). Yields (start, end, value) with the raw span. An
+    unclosed quote runs to the end of the text, so whatever follows it is treated as part of that word."""
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if c in ' \t\r\n': i += 1; continue
+        if c in _OPS: yield i, i + 1, c; i += 1; continue
+        start, val = i, []
+        while i < n and s[i] not in _OPS:
+            c = s[i]
+            if c == '\\':
+                if i + 1 < n and s[i + 1] != '\n': val.append(s[i + 1])
+                i += 2
+            elif c == "'":
+                j = s.find("'", i + 1); j = n if j < 0 else j
+                val.append(s[i + 1:j]); i = j + 1
+            elif c == '"':
+                i += 1
+                while i < n and s[i] != '"':
+                    if s[i] == '\\' and i + 1 < n:
+                        if s[i + 1] == '\n': i += 2; continue
+                        if s[i + 1] in '"\\$`': val.append(s[i + 1]); i += 2; continue
+                    val.append(s[i]); i += 1
+                i += 1
+            else:
+                val.append(c); i += 1
+        yield start, min(i, n), ''.join(val)
+
+def _mask_words(text):
+    """Mask credentials argument by argument, after splitting the text as the shell would, so quoting,
+    escapes and line breaks can't move where a password starts or ends."""
+    words = list(_shell_words(text))
+    out, last, ctx = [], 0, set()
+    for k, (a, b, v) in enumerate(words):
+        prev = words[k - 1][2] if k else ''
+        prev2 = words[k - 2][2] if k > 1 else ''
+        base = v.rsplit('/', 1)[-1].lower()
+        if re.match(r'(?:mysql|mariadb)\w*$', base): ctx.add('mysql')
+        if base == 'sshpass': ctx.add('sshpass')
+        rep = None
+        if prev.lower() in _FLAG_NEXT or (prev == '-p' and ctx & {'sshpass'}) \
+                or (prev.lower() in ('bearer', 'basic', 'token') and len(v) >= 8) or (prev in ('=', ':') and _KEYNAME.search(prev2)) \
+                or (prev[-1:] in ('=', ':') and _KEYNAME.search(prev[:-1])):
+            if prev.lower() in ('-u', '--user'):
+                if ':' in v: rep = v.split(':', 1)[0] + ':[REDACTED]'
+            else: rep = '[REDACTED]'
+        elif re.match(r'(?i)--(?:user)=', v) and ':' in v: rep = v.split(':', 1)[0] + ':[REDACTED]'
+        elif ctx & {'mysql', 'sshpass'} and v.startswith('-p') and len(v) > 2: rep = '-p[REDACTED]'
+        elif v.startswith('-u') and ':' in v and len(v) > 2: rep = v.split(':', 1)[0] + ':[REDACTED]'
+        else:
+            m = _KEYVAL.match(v)
+            if m and m.group(2): rep = m.group(1) + '[REDACTED]'
+        if rep is not None:
+            out.append(text[last:a]); out.append(rep); last = b
+    out.append(text[last:])
+    return ''.join(out)
+
 def redact(text):
-    # The shell joins a backslash-newline into one word, so join it here too before masking:
-    # otherwise the part of a password after the line break is left in the receipt. Only an unescaped
-    # backslash starts a continuation: after an even run (\\\\) the newline is literal and stays, so
-    # quote boundaries stay where the shell puts them.
-    text = re.sub(r'(?<!\\)((?:\\\\)*)\\\r?\n', r'\1', str(text))
+    text = str(text)
+    # First by shell argument (exact boundaries), then the pattern table over the result for anything
+    # that isn't a shell command (JSON, error output, PEM blocks, tokens with a known format). Each
+    # pass can only mask more.
+    text = _mask_words(text)
+    text = re.sub(r'(?<!\\)((?:\\\\)*)\\\r?\n', r'\1', text)
     for pattern, repl in _REDACTIONS: text = pattern.sub(repl, text)
     return text
 

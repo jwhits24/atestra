@@ -408,6 +408,46 @@ class VercelSecurityFindings(Base):
             pw = cmd[12:close(cmd, 11)]
             self.assertLessEqual(A.redact(cmd).count('S'), cmd.count('S') - pw.count('S'), repr(cmd))
 
+    def test_quoted_multiline_query_before_mysql_password(self):
+        bs = '\\'
+        for t in ['mysql -e "select 1' + bs * 2 + '\nfrom t" -p"LEAK" db', 'mysql -e "a\nb" -pLEAK db',
+                  "mysql -e 'a\nb' -p'LEAK' db"]:
+            self.assertNotIn('LEAK', A.redact(t), repr(t))
+
+    def test_redaction_stays_fast_on_huge_input(self):
+        import time
+        t0 = time.time(); A.redact('echo ' + '"a\\\nb" ' * 50000 + 'password=x'); self.assertLess(time.time() - t0, 5)
+
+    def test_redaction_matches_real_bash_words(self):
+        """Random quoted passwords with escapes, line continuations and literal newlines, in several
+        commands: bash itself says which argument is the password; no character of it may survive."""
+        import random
+        bash = shutil.which('bash')
+        if not bash: self.skipTest('bash not installed')
+        rnd = random.Random(11)
+        parts = ['\\\\', '\\"', '\\\n', '\n', '\\a', 'a', 'Z', ' ', "'"]
+        def body(secret):
+            return ''.join(rnd.choice(parts if secret else [p for p in parts if p != 'Z']) for _ in range(rnd.randint(1, 10)))
+        shapes = [('mysql -e "{q}" -p"{p}" db', 'mysql'), ('mysql -h h -p"{p}" -e "{q}" db', 'mysql'),
+                  ('sshpass -p "{p}" ssh h "{q}"', 'sshpass'), ('curl -u "bob:{p}" -d "{q}" h', 'curl'),
+                  ('tool --password "{p}" "{q}"', 'tool'), ('X="{q}" PASSWORD="{p}" run', 'run'),
+                  ('psql "{q}" --password="{p}"', 'psql')]
+        cases = []
+        for _ in range(3000):
+            shape, cmd0 = rnd.choice(shapes)
+            p = body(True)
+            if 'Z' not in p: p += 'Z'
+            cases.append((shape.format(q=body(False), p=p), cmd0))
+        script = ''.join("printf '%s\\037' " + c.split(' ', 1)[1] + "; printf '\\036'\n" if not c.startswith('X=') else
+                         "printf '%s\\037' " + c.replace(' run', '') + "; printf '\\036'\n" for c, _ in cases)
+        res = subprocess.run([bash, '--norc', '--noprofile', '-s'], input=script, capture_output=True, text=True, timeout=120)
+        records = res.stdout.split('\x1e')[:-1]
+        self.assertEqual(len(records), len(cases), res.stderr[:500])
+        for (cmd, _), rec in zip(cases, records):
+            words = rec.split('\x1f')[:-1]
+            self.assertTrue(any('Z' in w for w in words), cmd)       # bash agrees the secret is an argument
+            self.assertNotIn('Z', A.redact(cmd), repr(cmd))
+
 class LauncherIgnoresProjectModules(unittest.TestCase):
     """A repository must not be able to run code through the launcher's Python probes."""
     def test_planted_modules_in_project_are_not_imported(self):
