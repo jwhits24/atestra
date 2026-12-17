@@ -1,0 +1,54 @@
+name: Review Atestra
+description: Rate Atestra and tell others how it worked for you. Reviews can appear on atestra.io.
+title: "Review: "
+labels: ["review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying Atestra. Honest reviews help other people decide and help us improve.
+        For a bug, please use the Bug template instead so we can fix it.
+  - type: dropdown
+    id: rating
+    attributes:
+      label: Rating
+      description: How useful has Atestra been for you?
+      options:
+        - "5 - Excellent"
+        - "4 - Good"
+        - "3 - OK"
+        - "2 - Poor"
+        - "1 - Not useful"
+    validations:
+      required: true
+  - type: dropdown
+    id: use
+    attributes:
+      label: How you use it
+      options:
+        - On my own machine
+        - With a team
+        - As an admin rolling it out
+        - Just evaluating
+    validations:
+      required: true
+  - type: textarea
+    id: liked
+    attributes:
+      label: What worked for you
+      description: One or two sentences others can read.
+    validations:
+      required: true
+  - type: textarea
+    id: improve
+    attributes:
+      label: What should we improve
+    validations:
+      required: false
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Show on atestra.io
+      options:
+        - label: You can show my rating, GitHub username and "What worked for you" on atestra.io.
+          required: false

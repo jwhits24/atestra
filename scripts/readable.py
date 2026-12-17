@@ -15,7 +15,12 @@ VERBS = {'Bash': 'Ran a command', 'Read': 'Read a file', 'Write': 'Wrote a file'
 DECISION_LABEL = {'ALLOWED': 'Allowed', 'ASK_HUMAN': 'Asked a person', 'DENIED': 'Blocked'}
 
 def _t(ts, fmt='%Y-%m-%d %H:%M:%S UTC'):
-    return datetime.fromtimestamp(ts, timezone.utc).strftime(fmt) if ts else ''
+    try: return datetime.fromtimestamp(ts, timezone.utc).strftime(fmt) if ts else ''
+    except (OverflowError, OSError, ValueError, TypeError): return 'invalid time'
+
+def _num(v): return v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+def _str(v): return v if isinstance(v, str) else ('' if v is None else json.dumps(v, default=str)[:500])
+def _dict(v): return v if isinstance(v, dict) else {}
 
 def what(tool):
     if tool.startswith('mcp__'):
@@ -27,24 +32,29 @@ def rows(receipts, details=True):
     """One row per tool call: the decision joined with what happened after it."""
     results = {}
     for r in receipts:
-        b = r['body']
-        if b['kind'] == 'result' and b.get('decision_seq'): results[b['decision_seq']] = b
+        b = _dict(r.get('body') if isinstance(r, dict) else None)
+        if b.get('kind') == 'result' and b.get('decision_seq'): results[_num(b['decision_seq'])] = b
     out = []
+    # Receipts are treated as untrusted here: a report is still built (and marked invalid) when the chain
+    # fails verification, so every field is type-checked and only known decision codes become CSS classes.
     for r in receipts:
-        b = r['body']
-        if b['kind'] != 'decision': continue
-        a = b['request']['action']
-        res = results.get(b['seq'])
-        if b['decision'] == 'DENIED': outcome = 'Not run (blocked)'
-        elif res and res['decision'] == 'EXECUTED': outcome = 'Approved by a person, then ran' if b['decision'] == 'ASK_HUMAN' else 'Ran'
-        elif res and res['decision'] == 'FAILED': outcome = 'Ran, failed'
-        elif res and res['decision'] == 'REFUSED_BY_CLAUDE_CODE': outcome = 'Refused by Claude Code'
-        else: outcome = 'Not run (declined, interrupted or still running)' if b['decision'] == 'ASK_HUMAN' else 'No result recorded'
-        out.append({'receipt': b['seq'], 'time': _t(b['timestamp']), 'timestamp': b['timestamp'], 'session': a.get('session', ''),
-                    'tool': a['tool'], 'action': what(a['tool']), 'detail': A.one_line(a.get('summary', ''))[:200] if details else '(details off)',
-                    'decision': DECISION_LABEL.get(b['decision'], b['decision']), 'decision_code': b['decision'],
-                    'reason': A.one_line('; '.join(b.get('reasons') or [])), 'outcome': outcome,
-                    'result_sha256': (res or {}).get('result_sha256', ''), 'folder': (a.get('cwd') or '') if details else ''})
+        b = _dict(r.get('body') if isinstance(r, dict) else None)
+        if b.get('kind') != 'decision': continue
+        a = _dict(_dict(b.get('request')).get('action'))
+        res = results.get(_num(b.get('seq')))
+        code = b.get('decision') if b.get('decision') in DECISION_LABEL else 'OTHER'
+        rd = _str((res or {}).get('decision'))
+        if code == 'DENIED': outcome = 'Not run (blocked)'
+        elif res and rd == 'EXECUTED': outcome = 'Approved by a person, then ran' if code == 'ASK_HUMAN' else 'Ran'
+        elif res and rd == 'FAILED': outcome = 'Ran, failed'
+        elif res and rd == 'REFUSED_BY_CLAUDE_CODE': outcome = 'Refused by Claude Code'
+        else: outcome = 'Not run (declined, interrupted or still running)' if code == 'ASK_HUMAN' else 'No result recorded'
+        reasons = b.get('reasons') if isinstance(b.get('reasons'), list) else []
+        out.append({'receipt': int(_num(b.get('seq'))), 'time': _t(_num(b.get('timestamp'))), 'timestamp': _num(b.get('timestamp')), 'session': _str(a.get('session')),
+                    'tool': _str(a.get('tool')), 'action': what(_str(a.get('tool'))), 'detail': A.one_line(_str(a.get('summary')))[:200] if details else '(details off)',
+                    'decision': DECISION_LABEL.get(code, _str(b.get('decision'))), 'decision_code': code,
+                    'reason': A.one_line('; '.join(_str(x) for x in reasons)), 'outcome': outcome,
+                    'result_sha256': _str((res or {}).get('result_sha256')), 'folder': _str(a.get('cwd')) if details else ''})
     return out
 
 CSV_FIELDS = [('receipt', 'Receipt #'), ('time', 'Time (UTC)'), ('session', 'Session'), ('action', 'What Claude did'), ('tool', 'Tool'),
@@ -124,8 +134,8 @@ def to_html(receipts, *, machine, period_start=None, period_end=None, chain_ok=T
         out.append('<p class="muted small">Calls Atestra blocked or sent to a person, with its reason and what happened next.</p>'
                    '<table><thead><tr><th>Time</th><th>What Claude tried</th><th>Decision</th><th>Why</th><th>What happened</th></tr></thead><tbody>')
         for r in flagged:
-            out.append(f'<tr><td class="small">{_t(r["timestamp"], "%H:%M:%S")}<br><span class="muted">#{r["receipt"]}</span></td>'
-                       f'<td>{e(r["action"])}<br><code>{e(r["detail"])}</code></td><td><span class="tag {r["decision_code"]}">{e(r["decision"])}</span></td>'
+            out.append(f'<tr><td class="small">{_t(r["timestamp"], "%H:%M:%S")}<br><span class="muted">#{e(str(r["receipt"]))}</span></td>'
+                       f'<td>{e(r["action"])}<br><code>{e(r["detail"])}</code></td><td><span class="tag {e(r["decision_code"])}">{e(r["decision"])}</span></td>'
                        f'<td>{e(r["reason"])}</td><td>{e(r["outcome"])}</td></tr>')
         out.append('</tbody></table>')
     else:
@@ -136,7 +146,7 @@ def to_html(receipts, *, machine, period_start=None, period_end=None, chain_ok=T
                    '<table><thead><tr><th>Time</th><th>What Claude did</th><th>Command or file</th><th>Decision</th><th>Outcome</th></tr></thead><tbody>')
         for r in items:
             out.append(f'<tr><td class="small">{_t(r["timestamp"], "%H:%M:%S")}</td><td>{e(r["action"])}</td><td><code>{e(r["detail"])}</code></td>'
-                       f'<td><span class="tag {r["decision_code"]}">{e(r["decision"])}</span></td><td class="small">{e(r["outcome"])}</td></tr>')
+                       f'<td><span class="tag {e(r["decision_code"])}">{e(r["decision"])}</span></td><td class="small">{e(r["outcome"])}</td></tr>')
         out.append('</tbody></table>')
     if backups:
         out.append('<h2>Backups</h2><table><thead><tr><th>Destination</th><th>Last backup</th><th>Receipts</th><th>Status</th></tr></thead><tbody>')

@@ -418,5 +418,96 @@ class FindingTests(unittest.TestCase):
                 self.assertFalse(cell.lstrip()[:1] in ('=', '+', '@') or cell[:1] in ('-', '\t'), row)
 
 
+class MainFindingTests(unittest.TestCase):
+    """Regression tests for the security review of main after PR 6 (findings 43 to 46)."""
+    setUp, get = FindingTests.setUp, FindingTests.get
+
+    def test_padding_outside_signed_fields_is_dropped_and_charged(self):
+        evil = FakeGateway(); seg = evil.segment(1, NOW)                 # an empty, self-signed segment...
+        seg['padding'] = 'x' * 3_000_000                                 # ...with unsigned padding that gzips to almost nothing
+        write_segment(self.dir, 'evil@pc', evil, seg)
+        ix = self.app.index; ix.refresh(True)
+        (key,) = ix.cache
+        self.assertNotIn('padding', ix.cache[key])
+        self.assertLess(ix.used, 10_000)
+        self.assertTrue(verify_segments([ix.cache[key]])[0])            # what is kept still verifies
+
+    def test_budget_counts_whole_signed_body(self):
+        evil = FakeGateway(); evil.append({'kind': 'decision', 'timestamp': int(NOW), 'blob': 'y' * 2_000_000})
+        write_segment(self.dir, 'evil@pc', evil, evil.segment(1, NOW))
+        ix = self.app.index; ix.refresh(True)
+        self.assertGreater(ix.used, 2_000_000)
+        ix.budget = 1_000_000; ix.cache.clear(); ix.sizes.clear(); ix.used = 0; ix.refresh(True)
+        self.assertEqual(ix.cache, {}); self.assertIn('budget', ix.status(ix.chains[0])[1])
+
+    def test_approved_machines_load_before_new_folders(self):
+        a = gateway_with(); write_segment(self.dir, 'zz-known@pc', a, a.segment(1, NOW))
+        ix = self.app.index; ix.refresh(True)
+        junk = FakeGateway(); junk.append({'kind': 'decision', 'timestamp': int(NOW), 'blob': 'y' * 500_000})
+        write_segment(self.dir, 'aa-new@pc', junk, junk.segment(1, NOW))
+        ix.budget = ix.used + 1000; ix.cache.clear(); ix.sizes.clear(); ix.used = 0; ix.refresh(True)
+        st = {c.machine: ix.status(c)[0] for c in ix.chains}
+        self.assertEqual(st, {'zz-known@pc': 'ok', 'aa-new@pc': 'broken'})
+
+    def test_out_of_range_timestamps_do_not_break_pages(self):
+        good = gateway_with(); write_segment(self.dir, 'ok@pc', good, good.segment(1, NOW))
+        evil = FakeGateway()
+        for t in (10 ** 30, -5, 2 ** 63): evil.append({'kind': 'decision', 'decision': 'DENIED', 'timestamp': t})
+        write_segment(self.dir, 'evil@pc', evil, evil.segment(1, NOW))
+        self.app.index.refresh(True)
+        self.assertEqual({c.machine for c in self.app.index.chains if c.ok}, {'ok@pc', 'evil@pc'})
+        self.assertTrue(all(e['time'] == 0 for e in self.app.index.events if e['machine'] == 'evil@pc'))
+        for p in ('/', '/audit', '/audit.csv', '/machines'): self.assertTrue(self.get(p)[0].startswith('200'), p)
+
+    def test_out_of_range_export_time_fails_verification(self):
+        evil = FakeGateway(); evil.append({'kind': 'decision', 'timestamp': 1})
+        write_segment(self.dir, 'evil@pc', evil, evil.segment(1, 10 ** 12))  # signed, but year 33658
+        self.app.index.refresh(True)
+        self.assertEqual(self.app.index.status(self.app.index.chains[0])[0], 'broken')
+        self.assertTrue(self.get('/machines')[0].startswith('200'))
+        from atestra_console.app import when
+        self.assertEqual(when(10 ** 30), 'invalid time')
+
+    def test_evidence_pack_skips_oversized_and_over_budget_files(self):
+        from atestra_console import evidence, index as index_mod
+        good = gateway_with(); write_segment(self.dir, 'ok@pc', good, good.segment(1, NOW))
+        d = Path(self.dir) / 'atestra' / 'big@pc' / ('c' * 16) / '2026' / '01'; d.mkdir(parents=True)
+        (d / 'receipts-000000001-000000001-20260101T000000Z.json.gz').write_bytes(b'z' * 200_000)
+        ix = self.app.index; ix.refresh(True)
+        old = index_mod.MAX_OBJECT; evidence.MAX_OBJECT = 100_000
+        try:
+            data = evidence.build(ix, self.app.policies, self.app.activity, 'a', 'here', NOW)
+        finally:
+            evidence.MAX_OBJECT = old
+        z = zipfile.ZipFile(io.BytesIO(data)); ver = {m['machine']: m for m in json.loads(z.read('verification.json'))['machines']}
+        self.assertEqual(len(ver['big@pc']['backup_files_left_out']), 1)
+        self.assertFalse(any(n.startswith('backups/big@pc') for n in z.namelist()))
+        self.assertTrue(any(n.startswith('backups/ok@pc') for n in z.namelist()))
+        data = evidence.build(ix, self.app.policies, self.app.activity, 'a', 'here', NOW, budget=10)
+        z = zipfile.ZipFile(io.BytesIO(data))
+        self.assertFalse(any(n.startswith('backups/') for n in z.namelist()))
+        self.assertTrue(all(m['backup_files_left_out'] for m in json.loads(z.read('verification.json'))['machines']))
+
+    def test_too_many_files_never_aborts_the_rebuild(self):
+        from atestra_console import index as index_mod
+        good = gateway_with(); write_segment(self.dir, 'ok@pc', good, good.segment(1, NOW))
+        d = Path(self.dir) / 'atestra' / 'flood@pc' / ('d' * 16) / '2026' / '01'; d.mkdir(parents=True)
+        for i in range(30): (d / f'receipts-{i:09d}-{i:09d}-20260101T000000Z.json.gz').write_bytes(b'')
+        old = (index_mod.MAX_FOLDER_FILES, index_mod.MAX_TRACKED_FILES)
+        try:
+            index_mod.MAX_FOLDER_FILES = 10
+            ix = self.app.index; ix.refresh(True)
+            self.assertIsNone(ix.error); self.assertIsNone(ix.warning)
+            st = {c.machine: ix.status(c) for c in ix.chains}
+            self.assertEqual(st['ok@pc'][0], 'ok'); self.assertEqual(st['flood@pc'][0], 'broken'); self.assertIn('more than 10', st['flood@pc'][1])
+            index_mod.MAX_FOLDER_FILES, index_mod.MAX_TRACKED_FILES = 1000, 5
+            ix.refresh(True)                                       # 'flood@pc' lists before 'ok@pc'
+            self.assertIsNone(ix.error); self.assertIn('not checked', ix.warning)
+            self.assertEqual(ix.status(next(c for c in ix.chains if c.machine == 'ok@pc'))[0], 'ok')   # approved, so always tracked
+            self.assertIn('not checked', self.get('/')[1].decode())
+        finally:
+            index_mod.MAX_FOLDER_FILES, index_mod.MAX_TRACKED_FILES = old
+
+
 if __name__ == '__main__':
     unittest.main()

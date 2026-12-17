@@ -335,6 +335,34 @@ Attached: report.html, activity.csv</div>
   </div>
 </section>
 
+<section id="reviews" aria-labelledby="reviews-h" style="max-width: 1120px; margin: 0 auto; padding: 0 24px 96px">
+  <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">Reviews from GitHub</p>
+  <h2 id="reviews-h" style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 16px; max-width: 760px">What people who tried it say</h2>
+  <p style="margin: 0 0 32px; color: #344054; max-width: 760px">Every review here is a public GitHub issue that you can open and check. We show them as written, including low ratings. Reviews by the project's maintainers are left out, and nothing is added by hand.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 28px">
+    <div style="flex: 1 1 200px; background: #f6f7f9; border: 1px solid #e3e6ea; border-radius: 16px; padding: 20px 24px">
+      <div style="font-size: 15px; color: #475467">Average rating</div>
+      <div style="font-size: 34px; font-weight: 800; letter-spacing: -0.02em" data-rv-avg>&ndash;</div>
+      <div style="font-size: 15px; color: #475467" data-rv-count>Loading&hellip;</div>
+    </div>
+    <div style="flex: 1 1 200px; background: #f6f7f9; border: 1px solid #e3e6ea; border-radius: 16px; padding: 20px 24px">
+      <div style="font-size: 15px; color: #475467">GitHub stars</div>
+      <div style="font-size: 34px; font-weight: 800; letter-spacing: -0.02em" data-rv-stars>&ndash;</div>
+      <div style="font-size: 15px; color: #475467"><a href="https://github.com/jwhits24/atestra/stargazers">See who starred it</a></div>
+    </div>
+    <div style="flex: 2 1 320px; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 4px 0">
+      <a href="https://github.com/jwhits24/atestra/issues/new?template=review.yml" style="display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border-radius: 999px; background: #0f2a47; color: #fff; text-decoration: none; font-weight: 700; font-size: 18px">Write a review on GitHub</a>
+      <a href="https://github.com/jwhits24/atestra/issues?q=label%3Areview" style="text-align: center; font-size: 16px">Read all reviews on GitHub</a>
+    </div>
+  </div>
+  <ul data-rv-list style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px"></ul>
+  <div data-rv-empty hidden style="border: 1px dashed #c4ccd6; border-radius: 16px; padding: 28px 24px; color: #344054">
+    <strong style="display: block; color: #101828; margin-bottom: 4px">No reviews yet</strong>
+    Atestra is new, so this list starts empty. If you've used it, you can write the first review. You need a free GitHub account, and it takes about two minutes.
+  </div>
+  <p style="margin: 16px 0 0; font-size: 15px; color: #475467" data-rv-note aria-live="polite">Loading from GitHub&hellip;</p>
+</section>
+
 <section id="open-source" style="background: #f6f7f9; border-top: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; margin-bottom: 96px">
   <div style="max-width: 1120px; margin: 0 auto; padding: 88px 24px; display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
     <div style="flex: 1 1 380px; min-width: 0">
@@ -381,6 +409,7 @@ Attached: report.html, activity.csv</div>
     <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px">
       <li><a href="/install">Install</a></li>
       <li><a href="#status">Project status</a></li>
+      <li><a href="#reviews">Reviews</a></li>
       <li><a href="https://github.com/jwhits24/atestra">Source code</a></li><li><a href="https://github.com/jwhits24/atestra/blob/main/SECURITY.md">Security</a></li>
     </ul>
     <p style="margin: 0; color: #475467">Open source under Apache-2.0. Not affiliated with any government.</p>
@@ -389,6 +418,71 @@ Attached: report.html, activity.csv</div>
 </div>
 <script>
 document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var c=b.previousElementSibling;navigator.clipboard.writeText(c.innerText.trim()).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)})})});
+</script>
+<script>
+(function(){
+  // Reviews come only from public GitHub issues made with the review form (label "review").
+  var root=document.getElementById('reviews'); if(!root) return;
+  var API='https://api.github.com/repos/jwhits24/atestra';
+  var HIDE={spam:1,invalid:1,duplicate:1,hidden:1};
+  var STAFF={OWNER:1,MEMBER:1,COLLABORATOR:1};
+  function q(a){return root.querySelector('['+a+']')}
+  function sections(body){
+    var out={},parts=(body||'').split(/^###\s+(.+)$/m);
+    for(var i=1;i<parts.length;i+=2){var v=parts[i+1].trim();out[parts[i].trim()]=v==='_No response_'?'':v}
+    return out;
+  }
+  function parse(issues){
+    var seen={},list=[];
+    (issues||[]).forEach(function(it){
+      if(it.pull_request||it.state_reason==='not_planned'||STAFF[it.author_association]) return;
+      var names=(it.labels||[]).map(function(l){return (l.name||'').toLowerCase()});
+      if(names.indexOf('review')<0||names.some(function(n){return HIDE[n]})) return;
+      var f=sections(it.body),m=/^([1-5])\b/.exec(f['Rating']||'');
+      if(!m||!/-\s*\[x\]/i.test(f['Show on atestra.io']||'')) return;
+      var who=it.user&&it.user.login; if(!who||seen[who]) return; seen[who]=1;
+      list.push({rating:+m[1],text:f['What worked for you']||'',use:f['How you use it']||'',who:who,url:it.html_url,n:it.number,date:it.created_at});
+    });
+    return list;
+  }
+  function el(tag,css,text){var e=document.createElement(tag);if(css)e.style.cssText=css;if(text!=null)e.textContent=text;return e}
+  function stars(r){var s=el('span','color:#b7791f;font-size:20px;letter-spacing:2px','\u2605\u2605\u2605\u2605\u2605'.slice(0,r)+'\u2606\u2606\u2606\u2606\u2606'.slice(r));s.setAttribute('aria-hidden','true');return s}
+  function render(d,live){
+    q('data-rv-stars').textContent=typeof d.stars==='number'?d.stars.toLocaleString('en'):'\u2013';
+    var list=parse(d.issues),ul=q('data-rv-list');ul.textContent='';
+    q('data-rv-empty').hidden=list.length>0;
+    q('data-rv-count').textContent=list.length+(list.length===1?' review':' reviews');
+    q('data-rv-avg').textContent='No ratings yet';
+    if(list.length){var avg=list.reduce(function(a,b){return a+b.rating},0)/list.length;q('data-rv-avg').textContent=avg.toFixed(1)+' out of 5'}
+    list.slice(0,6).forEach(function(r){
+      var li=el('li','background:#fff;border:1px solid #e3e6ea;border-radius:16px;padding:22px 24px;display:flex;flex-direction:column;gap:10px');
+      var top=el('div','display:flex;align-items:center;gap:10px');top.appendChild(stars(r.rating));top.appendChild(el('span','font-size:15px;color:#475467',r.rating+' out of 5'));li.appendChild(top);
+      var t=r.text.replace(/\s+/g,' ');if(t.length>280)t=t.slice(0,277)+'\u2026';
+      if(t) li.appendChild(el('p','margin:0;font-size:17px;color:#101828','\u201c'+t+'\u201d'));
+      var meta=el('p','margin:auto 0 0;font-size:15px;color:#475467');
+      meta.appendChild(document.createTextNode('@'+r.who+(r.use?' \u00b7 '+r.use:'')+' \u00b7 '));
+      var a=el('a','', 'Read on GitHub (#'+r.n+')');if(/^https:\/\/github\.com\//.test(r.url||''))a.href=r.url;meta.appendChild(a);
+      li.appendChild(meta);ul.appendChild(li);
+    });
+    var note=list.length>6?'Showing the 6 newest of '+list.length+'. ':'';
+    q('data-rv-note').textContent=note+(live?'Live from GitHub.':'From GitHub as of '+new Date(d.fetched_at).toLocaleDateString('en',{day:'numeric',month:'long',year:'numeric'})+'.');
+  }
+  function j(u){return fetch(u,{headers:{Accept:'application/vnd.github+json'}}).then(function(r){if(!r.ok)throw r.status;return r.json()})}
+  // Page through every review issue (up to 1,000) so the count and average cover all of them.
+  function all(page,acc){
+    return j(API+'/issues?labels=review&state=all&per_page=100&sort=created&direction=desc&page='+page).then(function(x){
+      acc=acc.concat(x);return x.length===100&&page<10?all(page+1,acc):acc});
+  }
+  Promise.all([j(API),all(1,[])])
+    .then(function(x){render({stars:x[0].stargazers_count,issues:x[1]},true)})
+    .catch(function(){
+      j('/reviews.json').then(function(d){if(!d.ok)throw 0;render(d,false)})
+        .catch(function(){
+          q('data-rv-count').textContent='Not available right now';
+          q('data-rv-note').textContent="Couldn't reach GitHub just now, so we can't show reviews here. You can read every review on GitHub.";
+        });
+    });
+})();
 </script>
 </body>
 </html>
