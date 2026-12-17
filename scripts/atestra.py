@@ -22,7 +22,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 AUDIENCE = 'atestra-claude-code-v1'
 ASSURANCE = 'software_demo_only'
 CHALLENGE_TTL = 60

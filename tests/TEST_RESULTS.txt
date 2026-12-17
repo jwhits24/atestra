@@ -1,4 +1,4 @@
-Atestra 1.1.0 test run 2026-12-17T16:08:14Z, Python 3.13, venv with cryptography 51.0.1 and mcp 2.3.0
+Atestra 1.2.0 test run 2026-12-17T16:08:14Z, Python 3.13, venv with cryptography 51.0.1 and mcp 2.3.0
 tests/: 57 tests OK; server/tests/: 3 tests OK; maintenance/tests/: 18 tests OK
 sh -n scripts/run.sh OK; claude 2.1.351 plugin validate: Validation passed
 maintenance/check_updates.py against live PyPI/npm: All clear (cryptography 51.0.1, mcp 2.3.0, Claude Code 2.1.351)

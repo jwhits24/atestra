@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — 2026-12-17
+## 1.2.0 — 2026-12-17
 
 - New `/atestra:update` command: shows the installed and latest Atestra versions and any PyPI security advisories against the installed `cryptography` and `mcp`, with safe update steps. Read-only; it only contacts the network when you run it.
 - Daily maintenance: a scheduled GitHub Actions check (pinned-package advisories, new releases, Claude Code releases, canary tests on the newest dependencies) and a Claude Code routine (`maintenance/DAILY-ROUTINE.md`) that prepares tested patch pull requests for a maintainer to merge. Never merges on its own.
