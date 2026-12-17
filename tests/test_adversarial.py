@@ -448,6 +448,39 @@ class VercelSecurityFindings(Base):
             self.assertTrue(any('Z' in w for w in words), cmd)       # bash agrees the secret is an argument
             self.assertNotIn('Z', A.redact(cmd), repr(cmd))
 
+class MainReviewFindings(unittest.TestCase):
+    """Vercel review of main after 1.4.0: redaction order (37, 36) and report escaping (32)."""
+    def pem(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        return ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                                                                    serialization.NoEncryption()).decode()
+
+    def test_labelled_pem_is_redacted_whole(self):
+        k = self.pem(); body = ''.join(k.splitlines()[1:-1])
+        for t in ('secret: ' + k, 'token=' + k, 'echo "password: ' + k + '"', 'auth ' + k):
+            out = A.redact(t)
+            for chunk in (body[i:i + 12] for i in range(0, len(body) - 12, 12)): self.assertNotIn(chunk, out, t)
+
+    def test_url_password_is_redacted_whole(self):
+        for t in ("curl https://bob:'hunter2LEAK secret=xyz'@db.example.com/x", "curl https://bob:'hunter2LEAKsecret=xyz'@db.example.com/x",
+                  'curl https://bob:hunter2LEAKsecret=xyz@db.example.com/x', "curl https://bob:'hunter2LEAK secret=xyz@db.example.com/x",
+                  'git clone https://bob:"a LEAK"token=c@host/r', 'psql postgres://bob:LEAK%40x@db/app'):
+            out = A.redact(t)
+            self.assertNotIn('LEAK', out, t); self.assertNotIn('hunter2', out, t)
+
+    def test_tampered_decision_cannot_inject_html(self):
+        import readable as R
+        evil = '"><script>alert(1)</script>'
+        receipts = [{'body': {'kind': 'decision', 'seq': evil, 'decision': evil, 'timestamp': 10 ** 30, 'reasons': [evil, 5],
+                              'request': {'action': {'tool': evil, 'summary': evil, 'session': ['x'], 'cwd': evil}}}, 'signature': 'x'},
+                    {'body': {'kind': 'decision', 'seq': 2, 'decision': 'DENIED', 'timestamp': 1, 'request': 'nope'}, 'signature': 'x'},
+                    {'body': 'junk'}, 'junk']
+        page = R.to_html(receipts, machine=evil, chain_ok=False, chain_info=evil)
+        self.assertNotIn('<script', page); self.assertNotIn('"><script', page)
+        self.assertIn('class="tag OTHER"', page); self.assertIn('class="tag DENIED"', page)
+
+
 class LauncherIgnoresProjectModules(unittest.TestCase):
     """A repository must not be able to run code through the launcher's Python probes."""
     def test_planted_modules_in_project_are_not_imported(self):

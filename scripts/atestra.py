@@ -79,6 +79,12 @@ _REDACTIONS = [
     (re.compile(r'(?i)(PGPASSWORD=|MYSQL_PWD=)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
 ]
 
+# Whole structures that the word pass could cut in half (a PEM block's opening line, a URL's "@") are
+# masked on the original text first.
+_PEM = _REDACTIONS[0][0]
+_URL_USERINFO = re.compile(r'(\b[A-Za-z][\w+.-]*://[^/\s:@\'"]+:)(?:' + _Q.replace('|$', '') + r'|[^@\s\'"/])+@')
+_URL_WORD = re.compile(r'^([A-Za-z][\w+.-]*://[^/:@\s]*:)(.*)@([^@]*)$', re.S)
+
 _OPS = ' \t\r\n;&|()<>`'
 _KEYNAME = re.compile(r'(?i)(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*$')
 _KEYVAL = re.compile(r'(?i)^(.*?(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*)(.*)$', re.S)
@@ -135,6 +141,9 @@ def _mask_words(text):
         elif re.match(r'(?i)--(?:user)=', v) and ':' in v: rep = v.split(':', 1)[0] + ':[REDACTED]'
         elif ctx & {'mysql', 'sshpass'} and v.startswith('-p') and len(v) > 2: rep = '-p[REDACTED]'
         elif v.startswith('-u') and ':' in v and len(v) > 2: rep = v.split(':', 1)[0] + ':[REDACTED]'
+        elif _URL_WORD.match(v):  # the whole password in https://user:password@host, whatever it contains
+            u = _URL_WORD.match(v); m = _KEYVAL.match(u.group(3))
+            rep = u.group(1) + '[REDACTED]@' + (m.group(1) + '[REDACTED]' if m and m.group(2) else u.group(3))
         else:
             m = _KEYVAL.match(v)
             if m and m.group(2): rep = m.group(1) + '[REDACTED]'
@@ -148,6 +157,8 @@ def redact(text):
     # First by shell argument (exact boundaries), then the pattern table over the result for anything
     # that isn't a shell command (JSON, error output, PEM blocks, tokens with a known format). Each
     # pass can only mask more.
+    text = _PEM.sub('[REDACTED PRIVATE KEY]', text)
+    text = _URL_USERINFO.sub(r'\1[REDACTED]@', text)
     text = _mask_words(text)
     text = re.sub(r'(?<!\\)((?:\\\\)*)\\\r?\n', r'\1', text)
     for pattern, repl in _REDACTIONS: text = pattern.sub(repl, text)
