@@ -1,6 +1,6 @@
 # Atestra for Claude Code
 
-[![CI](https://github.com/jwhits24/atestra/actions/workflows/ci.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/ci.yml) [![CodeQL](https://github.com/jwhits24/atestra/actions/workflows/codeql.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jwhits24/atestra/badge)](https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![Security: not independently audited](https://img.shields.io/badge/security-not%20independently%20audited-yellow)
+[![CI](https://github.com/jwhits24/atestra/actions/workflows/ci.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/ci.yml) [![CodeQL](https://github.com/jwhits24/atestra/actions/workflows/codeql.yml/badge.svg)](https://github.com/jwhits24/atestra/actions/workflows/codeql.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jwhits24/atestra/badge)](https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18323/badge)](https://www.bestpractices.dev/projects/18323) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue) ![Security: not independently audited](https://img.shields.io/badge/security-not%20independently%20audited-yellow)
 
 ![Atestra demo: Claude Code tool calls are allowed, denied or sent for approval, each decision becomes a signed receipt, and editing a receipt makes verification fail](site/public/demo/atestra-demo.gif)
 
@@ -76,7 +76,7 @@ Each GitHub release attaches the plugin zip with a checksum and signed build pro
 gh attestation verify atestra-plugin-<version>.zip --repo jwhits24/atestra
 ```
 
-The repository also runs CodeQL and [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra). These are automated checks of the code and the project's practices. They are not a security audit, and Atestra has not had one.
+The repository also runs CodeQL and [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/jwhits24/atestra), and holds the [OpenSSF Best Practices](https://www.bestpractices.dev/projects/18323) passing badge (a self-assessment against a public checklist). These are automated checks of the code and the project's practices. They are not a security audit, and Atestra has not had one.
 
 ## Default policy
 
