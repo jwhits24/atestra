@@ -22,7 +22,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 AUDIENCE = 'atestra-claude-code-v1'
 ASSURANCE = 'software_demo_only'
 CHALLENGE_TTL = 60
@@ -59,19 +59,24 @@ def verify(public, payload, signature):
 # ---------------------------------------------------------------- redaction
 # Receipts keep a short human-readable summary of each call. Credentials that appear in a command
 # are masked before anything is written; the full input is still bound by its SHA-256.
+# A quoted value runs to its closing quote, skipping backslash-escaped quotes inside "...", and to the end
+# of the text if the quote never closes, so no part of a secret is left behind.
+_DQ = r'"(?:[^"\\]|\\.)*(?:"|$)'
+_SQ = r"'[^']*(?:'|$)"
+_Q = f'(?:{_DQ}|{_SQ})'
 _REDACTIONS = [
     (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)', re.S), '[REDACTED PRIVATE KEY]'),
     (re.compile(r'(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{8,}'), r'\1 [REDACTED]'),
-    (re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*)(?:"[^"]*"|\'[^\']*\'|[^\s"\'&;|]{4,})'), r'\1[REDACTED]'),
-    (re.compile(r'(?i)(--(?:password|token|api-key|secret)[= ]\s*)(?:"[^"]*"|\'[^\']*\'|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*)(?:' + _Q + r'|[^\s"\'&;|]{4,})'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)(--(?:password|token|api-key|secret)[= ]\s*)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
     (re.compile(r'\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,}|glpat-[\w-]{20,}|AIza[\w-]{30,})'), '[REDACTED]'),
     (re.compile(r'(://[^/\s:@]+:)[^@\s]+@'), r'\1[REDACTED]@'),
-    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)"[^":]*:)[^"]*'), r'\1[REDACTED]'),
+    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)"(?:[^":\\]|\\.)*:)(?:[^"\\]|\\.)*'), r'\1[REDACTED]'),
     (re.compile(r"(\s(?:-u\s*|--user[= ]\s*)'[^':]*:)[^']*"), r'\1[REDACTED]'),
-    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)["\']?[^\s:"\']+:)(?:\'[^\']*\'|"[^"]*"|[^\s"\']+["\']?)'), r'\1[REDACTED]'),
-    (re.compile(r'(\b(?:mysql\w*|mariadb\w*)\b[^|;&\n]*?\s-p)(?!\s)(?:\'[^\']*\'|"[^"]*"|\S+)'), r'\1[REDACTED]'),
-    (re.compile(r'(\bsshpass\s+-p\s*)(?:\'[^\']*\'|"[^"]*"|\S+)'), r'\1[REDACTED]'),
-    (re.compile(r'(?i)(PGPASSWORD=|MYSQL_PWD=)(?:\'[^\']*\'|"[^"]*"|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)["\']?[^\s:"\']+:)(?:' + _Q + r'|[^\s"\']+["\']?)'), r'\1[REDACTED]'),
+    (re.compile(r'(\b(?:mysql\w*|mariadb\w*)\b[^|;&\n]*?\s-p)(?!\s)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(\bsshpass\s+-p\s*)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)(PGPASSWORD=|MYSQL_PWD=)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
 ]
 
 def redact(text):
@@ -267,17 +272,24 @@ def _glob_names(command, targets, cwd=None):
         if new == text: break
         text = new
     tokens = [t for t in re.split(r'[\s;&|<>(){}=,:`]+', text) if t]
-    cur = os.path.normpath(cwd).lower() if cwd else None
-    bases = {cur} if cur else set()
-    for i, t in enumerate(tokens[:4096]):  # follow `cd DIR` in order (linear: one current dir, as the shell has)
-        if t == 'cd' and i + 1 < len(tokens):
-            nxt = tokens[i + 1]
-            for h in ('${home}', '$home', '~'):
-                if nxt == h or nxt.startswith(h + '/'): nxt = next(iter(homes)) + nxt[len(h):]
-            if nxt.startswith('/'): cur = os.path.normpath(nxt)
-            elif cur: cur = os.path.normpath(cur + '/' + nxt)
-            else: continue
-            bases.add(cur)
+    has_glob = any(re.search(r'[*?\[]', t) for t in tokens)
+    if not has_glob: return None
+    if len(tokens) > 4096: return 'ask'   # too long to follow every `cd`: a person decides
+    # Follow `cd DIR` conservatively. A cd may run in a subshell, after `||`, or inside `bash -c`, so an
+    # earlier directory stays possible: keep every directory the command could be in, not just the last.
+    possible = {os.path.normpath(cwd).lower()} if cwd else set()
+    unknown = False
+    for i, t in enumerate(tokens):
+        if t not in ('cd', 'pushd', 'popd'): continue
+        possible |= homes                       # a bare `cd` goes home
+        nxt = tokens[i + 1] if i + 1 < len(tokens) and t != 'popd' else ''
+        for h in ('${home}', '$home', '~'):
+            if nxt == h or nxt.startswith(h + '/'): nxt = next(iter(homes)) + nxt[len(h):]
+        if t == 'popd' or nxt.startswith(('$', '-')): unknown = True; continue
+        if nxt.startswith('/'): possible.add(os.path.normpath(nxt))
+        else: possible |= {os.path.normpath(c + '/' + nxt) for c in possible}
+        if len(possible) > 64: return 'ask'
+    bases = possible
     verdict = None
     for tok in tokens:
         if not re.search(r'[*?\[]', tok): continue
@@ -285,6 +297,7 @@ def _glob_names(command, targets, cwd=None):
         for h in ('${home}', '$home', '~'):
             if tok == h or tok.startswith(h + '/'): variants = {home + tok[len(h):] for home in homes}
         if not variants:
+            if not tok.startswith('/') and unknown and _DESTRUCTIVE.search(text): verdict = 'ask'
             variants = {tok} if tok.startswith('/') else {b + '/' + tok for b in bases}
         for v in variants:
             psegs = [x for x in os.path.normpath(v).split('/') if x and x != '.']   # resolve ../ like the shell

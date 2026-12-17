@@ -357,6 +357,30 @@ class VercelSecurityFindings(Base):
         t0 = time.time(); self.decide(ev); self.assertLess(time.time() - t0, 2)
 
 
+    def at_home(self, cmd):
+        ev = event(cmd); ev['cwd'] = str(Path(self.home.name)); A.data_dir(); return self.decide(ev)
+
+    def test_subshell_cd_does_not_hide_the_real_directory(self):
+        for cmd in ['cd .claude/plugins && (cd /tmp) && cd data && rm -rf ates*',
+                    'cd .claude/plugins && $(cd /tmp) && cd data && rm -rf ates*',
+                    'cd .claude && bash -c "cd /tmp" && cd plugins/data && rm -r at*',
+                    'cd .claude/plugins && cd /tmp || cd data && rm -rf ates*']:
+            self.assertEqual(self.at_home(cmd), 'deny', cmd)
+
+    def test_long_commands_do_not_skip_cd(self):
+        cmd = ' && '.join(['true'] * 5000) + ' && cd .claude && cd plugins && cd data && rm -rf ates*'
+        self.assertIn(self.at_home(cmd), ('deny', 'ask'))
+
+    def test_unknown_cd_target_with_destructive_glob_asks(self):
+        self.assertEqual(self.at_home('cd "$D" && rm -rf *'), 'ask')
+        self.assertEqual(self.at_home('cd - && rm -rf ./*'), 'ask')
+
+    def test_escaped_quotes_do_not_leak_secret_suffix(self):
+        for t in [r'mysql -p"pa\"ssLEAK" db', r'curl --password "abc\"LEAK" x', r'export PASSWORD="x\"LEAK"',
+                  r'curl -u "bob:p\"wLEAK" h', r'sshpass -p "a\"bLEAK" ssh h', r'PGPASSWORD="q\"rLEAK" psql',
+                  'token="never closed LEAK']:
+            self.assertNotIn('LEAK', A.redact(t), t)
+
 class LauncherIgnoresProjectModules(unittest.TestCase):
     """A repository must not be able to run code through the launcher's Python probes."""
     def test_planted_modules_in_project_are_not_imported(self):
