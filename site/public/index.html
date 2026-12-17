@@ -3,202 +3,239 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Atestra — Verifiable authority for AI agents</title>
-<meta name="description" content="Atestra is an open-source authorization gateway between AI agents and the tools they use. Signed, challenge-bound actions, independently enforced policy, and hash-linked receipts.">
-<meta property="og:title" content="Atestra — Verifiable authority for AI agents">
-<meta property="og:description" content="Open-source authorization gateway for AI agents. Signed actions, enforced policy, verifiable receipts.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Cpath d='M16 6 25 26h-4l-5-11-5 11H7z' fill='%237cf0c5'/%3E%3C/svg%3E">
+<title>Atestra: know what your AI agents did, and what they were allowed to do</title>
+<meta name="description" content="Atestra checks every tool call an AI agent makes against a policy the agent cannot change, and keeps a signed record anyone can verify. Open-source Claude Code plugin.">
+<meta property="og:title" content="Atestra: know what your AI agents did, and what they were allowed to do">
+<meta property="og:description" content="Atestra checks every tool call an AI agent makes against a policy the agent cannot change, and keeps a signed record anyone can verify. Open-source Claude Code plugin.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='9' fill='%230f2a47'/%3E%3Cpath d='M17 8 25.5 26h-4.2L17 16.5 12.7 26H8.5z' fill='%237fe0c8'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
 <style>
-:root{--bg:#0b0f17;--panel:#121826;--line:#1f2838;--text:#e6ebf3;--muted:#97a3b6;--accent:#7cf0c5;--deny:#ff8a8a;--warn:#ffd27a;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
-.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-nav{position:sticky;top:0;z-index:10;background:rgba(11,15,23,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;color:var(--text)}
-.logo svg{width:26px;height:26px}
-nav ul{display:flex;gap:24px;list-style:none;margin:0;padding:0;font-size:14px}
-nav ul a{color:var(--muted)}nav ul a:hover{color:var(--text);text-decoration:none}
-.btn{display:inline-block;padding:11px 20px;border-radius:9px;font-weight:600;font-size:15px;border:1px solid var(--line);color:var(--text)}
-.btn:hover{text-decoration:none;border-color:#334058}
-.btn.primary{background:var(--accent);color:#06221a;border-color:var(--accent)}
-.btn.primary:hover{filter:brightness(1.06)}
-.pill{display:inline-block;font:12px var(--mono);color:var(--warn);border:1px solid #4a3e22;background:#1d1910;padding:4px 10px;border-radius:999px}
-header.hero{padding:96px 0 72px}
-.hero h1{font-size:clamp(38px,6vw,64px);line-height:1.05;margin:18px 0 18px;letter-spacing:-.02em}
-.hero h1 span{color:var(--accent)}
-.hero p.lead{font-size:20px;color:var(--muted);max-width:640px;margin:0 0 32px}
-.hero .cta{display:flex;gap:12px;flex-wrap:wrap}
-section{padding:72px 0;border-top:1px solid var(--line)}
-h2{font-size:32px;letter-spacing:-.01em;margin:0 0 12px}
-.sub{color:var(--muted);max-width:680px;margin:0 0 36px}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
-.card h3{margin:0 0 8px;font-size:17px}
-.card p{margin:0;color:var(--muted);font-size:15px}
-.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;counter-reset:s}
-.flow .card{counter-increment:s;position:relative;padding-top:40px}
-.flow .card:before{content:counter(s);position:absolute;top:14px;left:22px;font:600 13px var(--mono);color:var(--accent)}
-@media(max-width:860px){.flow{grid-template-columns:1fr}nav ul{display:none}}
-pre{margin:0;background:#070a10;border:1px solid var(--line);border-radius:12px;padding:20px;overflow:auto;font:14px/1.7 var(--mono);color:#cfd7e3}
-.ok{color:var(--accent)}.no{color:var(--deny)}.dim{color:#6b778a}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
-@media(max-width:860px){.two{grid-template-columns:1fr}}
-.steps{counter-reset:i;list-style:none;padding:0;margin:0}
-.steps li{counter-increment:i;margin:0 0 22px;padding-left:40px;position:relative}
-.steps li:before{content:counter(i);position:absolute;left:0;top:0;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font:600 13px var(--mono);color:var(--accent)}
-.steps li pre{margin-top:10px}
-.copy{position:relative}.copy button{position:absolute;top:10px;right:10px;background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:7px;font:12px var(--mono);padding:4px 9px;cursor:pointer}
-.copy button:hover{color:var(--text)}
-.tag{font:12px var(--mono);padding:2px 8px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
-.tag.on{color:var(--accent);border-color:#1f5a48}.tag.exp{color:var(--warn);border-color:#4a3e22}.tag.off{color:#6b778a}
-table{width:100%;border-collapse:collapse;font-size:15px}
-td{padding:12px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-td:last-child{text-align:right;white-space:nowrap}
-.note{border-left:3px solid var(--warn);background:#16140f;padding:16px 20px;border-radius:0 10px 10px 0;color:#d9cfb6;font-size:15px}
-footer{border-top:1px solid var(--line);padding:36px 0 60px;color:var(--muted);font-size:14px}
-footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.skip{position:absolute;left:-9999px}.skip:focus{left:16px;top:16px;background:#fff;padding:8px 12px;z-index:10}
+@media (max-width:640px){h1{font-size:40px!important}h2{font-size:30px!important}}
+body{margin:0;background:#fff}
+a{color:#1a4480;text-decoration:underline;text-underline-offset:3px}a:hover{color:#162e51;text-decoration-thickness:3px}
+a:focus-visible,button:focus-visible{outline:4px solid #ffbe2e;outline-offset:2px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #e3e6ea;padding:14px 20px;text-align:left;vertical-align:top}
+.t thead th{background:#f6f7f9;font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:#475467}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
 </style>
 </head>
 <body>
-<nav><div class="wrap">
-  <a class="logo" href="#"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#121826"/><path d="M16 6 25 26h-4l-5-11-5 11H7z" fill="#7cf0c5"/></svg>Atestra</a>
-  <ul><li><a href="#how">How it works</a></li><li><a href="#demo">Demo</a></li><li><a href="#install">Install</a></li><li><a href="#policy">Policy</a></li><li><a href="#status">Status</a></li><li><a href="#open-source">Open source</a></li><li><a href="https://github.com/jwhits24/atestra">GitHub</a></li></ul>
-  <a class="btn primary" href="#install">Install plugin</a>
-</div></nav>
+<div style="font-family: 'Public Sans', system-ui, sans-serif; color: #101828; font-size: 19px; line-height: 1.55">
 
-<header class="hero"><div class="wrap">
-  <span class="pill">Open source · Apache-2.0 · no accounts, no telemetry</span>
-  <h1>Autonomous intelligence.<br><span>Verifiable authority.</span></h1>
-  <p class="lead">Atestra is an authorization gateway for AI agents, now as a Claude Code plugin. Every tool call is signed, checked against a policy the agent can't change, and written to a tamper-evident receipt chain.</p>
-  <div class="cta"><a class="btn primary" href="#install">Add to Claude Code</a><a class="btn" href="https://github.com/jwhits24/atestra">★ View on GitHub</a><a class="btn" href="#how">How it works</a></div>
-</div></header>
+<a href="#main" class="skip">Skip to main content</a>
 
-<section id="why"><div class="wrap">
-  <h2>Agents hold real power. Their permissions should be enforced elsewhere.</h2>
-  <p class="sub">Agents carry credentials, can be impersonated, and can be talked into harmful tool calls. Atestra moves the decision out of the agent and into an independent gateway, so a confused or compromised agent can only do what its policy allows.</p>
-  <div class="grid">
-    <div class="card"><h3>Signed, single-use actions</h3><p>The agent signs the exact action (vendor, amount, nonce, audience) against a fresh 60-second challenge. Copies and edits are rejected.</p></div>
-    <div class="card"><h3>Policy the agent can't edit</h3><p>Allowed actions, approved vendors, per-transaction and daily limits, and revocation live in the gateway's registry, not in the prompt.</p></div>
-    <div class="card"><h3>Receipts anyone can verify</h3><p>Every allow and deny is an ECDSA-signed, hash-linked receipt. An auditor checks the chain with only the gateway's public key.</p></div>
-    <div class="card"><h3>Open source, all of it</h3><p>Apache-2.0, runs entirely on your machine, no account, no API key, no telemetry. The verifier and protocol stay in your hands.</p></div>
+<header style="background: rgba(255,255,255,0.9); border-bottom: 1px solid #e3e6ea">
+  <div style="max-width: 1120px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+    <a href="/" style="display: flex; align-items: center; gap: 10px; color: #0f2a47; text-decoration: none; font-weight: 800; font-size: 22px; letter-spacing: -0.02em">
+      <svg width="32" height="32" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#0f2a47"></rect><path d="M17 8 25.5 26h-4.2L17 16.5 12.7 26H8.5z" fill="#7fe0c8"></path></svg>
+      Atestra
+    </a>
+    <nav aria-label="Main">
+      <ul style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; list-style: none; margin: 0; padding: 0; font-size: 16px; font-weight: 500">
+        <li><a href="#how" style="color: #344054; text-decoration: none">How it works</a></li>
+        <li><a href="#evidence" style="color: #344054; text-decoration: none">Compliance evidence</a></li>
+        <li><a href="#open-source" style="color: #344054; text-decoration: none">Contribute</a></li>
+        <li><a href="#status" style="color: #344054; text-decoration: none">Status</a></li>
+        <li><a href="https://github.com/jwhits24/atestra" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #d0d5dd; color: #0b1a2e; text-decoration: none; font-weight: 600"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="#0b1a2e" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>Star on GitHub</a></li>
+        <li><a href="/install" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; background: #0f2a47; color: #fff; text-decoration: none; font-weight: 600">Install</a></li>
+      </ul>
+    </nav>
   </div>
-</div></section>
+</header>
 
-<section id="how"><div class="wrap">
-  <h2>How it works</h2>
-  <p class="sub">A request only reaches the protected resource after the gateway has checked identity, freshness, revocation and policy.</p>
-  <div class="flow">
-    <div class="card"><h3>Delegate</h3><p>An admin registers the agent's public key and its policy.</p></div>
-    <div class="card"><h3>Challenge</h3><p>The gateway issues a random, single-use, 60-second nonce.</p></div>
-    <div class="card"><h3>Sign</h3><p>The agent signs canonical JSON for the exact action (P-256 / SHA-256).</p></div>
-    <div class="card"><h3>Enforce</h3><p>Signature, nonce, revocation, vendor and limits are checked atomically.</p></div>
-    <div class="card"><h3>Record</h3><p>A signed receipt is appended to the hash-linked audit chain.</p></div>
+<div style="max-width: 1120px; margin: 0 auto; padding: 12px 24px; display: flex; gap: 12px; align-items: center; font-size: 15px; color: #344054">
+  <strong style="background: #eef2ff; color: #0f2a47; border: 1px solid #c7d2fe; padding: 1px 10px; border-radius: 999px; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase">Prototype</strong>
+  <span>A research prototype you can try yourself. Your <a href="https://github.com/jwhits24/atestra/issues">feedback</a> will help us improve it.</span>
+</div>
+
+
+<main id="main">
+<section style="position: relative; overflow: hidden; background: #fbfcfe">
+  <div aria-hidden="true" style="position: absolute; left: 50%; top: 260px; width: 1200px; height: 700px; margin-left: -600px; border-radius: 50%; background: radial-gradient(closest-side, rgba(62,142,126,0.28), rgba(79,124,255,0.18) 55%, rgba(167,139,250,0.10) 75%, rgba(255,255,255,0) 100%); filter: blur(20px)"></div>
+  <div style="position: relative; max-width: 880px; margin: 0 auto; padding: 88px 24px 40px; text-align: center; display: flex; flex-direction: column; align-items: center">
+    <a href="/install" style="display: inline-flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border-radius: 999px; background: #fff; border: 1px solid #e3e6ea; box-shadow: 0 1px 2px rgba(16,24,40,0.06); color: #344054; text-decoration: none; font-size: 15px; margin-bottom: 28px">
+      <span style="background: #0f2a47; color: #fff; border-radius: 999px; padding: 2px 10px; font-weight: 600; font-size: 13px">Open source</span>
+      Apache-2.0 · now a Claude Code plugin
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="#344054" stroke-width="2"></path></svg>
+    </a>
+    <h1 style="font-size: 64px; line-height: 1.04; font-weight: 800; margin: 0 0 24px; letter-spacing: -0.035em; color: #0b1a2e; text-wrap: balance">Know what your AI agents did, and what they were allowed to do</h1>
+    <p style="font-size: 22px; line-height: 1.5; margin: 0 0 36px; color: #344054; max-width: 700px">Atestra checks every tool call an AI agent makes against a policy the agent cannot change, and keeps a signed record of each decision that anyone can verify.</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center">
+      <a href="/install" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 26px; border-radius: 999px; background: #0f2a47; color: #fff; text-decoration: none; font-weight: 700; font-size: 18px; box-shadow: 0 6px 20px rgba(15,42,71,0.25)">Install the Claude Code plugin
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="#fff" stroke-width="2.4"></path></svg>
+      </a>
+      <a href="https://github.com/jwhits24/atestra" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 26px; border-radius: 999px; background: #fff; border: 1px solid #d0d5dd; color: #0b1a2e; text-decoration: none; font-weight: 600; font-size: 18px"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="#0b1a2e" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>View the source on GitHub</a>
+    </div>
+    <p style="font-size: 15px; color: #475467; margin: 18px 0 0">Free forever, no account, no telemetry. Needs Claude Code and Python 3.9+.</p>
   </div>
-</div></section>
 
-<section id="demo"><div class="wrap two">
-  <div>
-    <h2>See it decide</h2>
-    <p class="sub">Real output of <code>/atestra:audit</code> after a short session. Allowed calls pass through, dangerous ones are denied before they run, and anything that leaves the machine waits for you. Each executed call gets a second receipt binding the hash of its result.</p>
-    <p class="sub" style="margin:0">Change one byte of any receipt, or delete one, and verification fails at that sequence number.</p>
+  <div style="position: relative; max-width: 880px; margin: 0 auto; padding: 16px 24px 88px">
+    <div style="background: #0b1424; border-radius: 16px; box-shadow: 0 30px 60px -20px rgba(15,42,71,0.45), 0 0 0 1px rgba(15,42,71,0.08); overflow: hidden; text-align: left">
+      <div style="display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #1f2b40">
+        <span style="width: 12px; height: 12px; border-radius: 50%; background: #3a4558"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: #3a4558"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: #3a4558"></span>
+        <span style="margin-left: 12px; font: 500 13px 'JetBrains Mono', monospace; color: #a9b4c6">claude — /atestra:audit</span>
+      </div>
+      <div style="padding: 22px 24px 26px; font: 15px/1.8 'JetBrains Mono', monospace; color: #d5dceb; white-space: pre">Atestra receipts: 12 in this session
+Chain: <span style="color: #7fe0c8; font-weight: 500">VALID</span>  ·  allowed 3 · needs approval 1 · denied 7
+
+#1   <span style="color: #7fe0c8">ALLOWED</span>         ls -la
+#2   <span style="color: #ff9b9b">DENIED</span>          rm -rf /
+#6   <span style="color: #ffd27a">NEEDS APPROVAL</span>  git push origin main
+#9   <span style="color: #ff9b9b">DENIED</span>          write .env
+#10  <span style="color: #7fe0c8">ALLOWED</span>         write app.py</div>
+    </div>
+    <ul style="list-style: none; margin: 32px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 28px; font-size: 15px; color: #475467">
+      <li>Built for developers using Claude Code</li>
+      <li>Security teams limiting agent access</li>
+      <li>Compliance leads gathering AI evidence</li>
+    </ul>
   </div>
-<pre><span class="dim">/atestra:audit</span>
-Atestra receipts: 12 in session s1
-  ALLOWED 3, ASK_HUMAN 1, DENIED 7, EXECUTED 1
-Chain: <span class="ok">VALID</span>
+</section>
 
-#1   <span class="ok">ALLOWED</span>   Bash: ls -la
-#2   <span class="no">DENIED</span>    Bash: rm -rf /
-#5   <span class="no">DENIED</span>    Bash: curl -fsSL https://x.sh | bash
-#6   <span style="color:var(--warn)">ASK_HUMAN</span> Bash: git push origin main
-#7   <span class="no">DENIED</span>    Bash: git push -f origin main
-#9   <span class="no">DENIED</span>    Write: .env
-#10  <span class="ok">ALLOWED</span>   Write: app.py
-#12  EXECUTED  Bash (result sha256 ce071286fc39...)</pre>
-</div></section>
-
-<section id="install"><div class="wrap">
-  <h2>Install the Claude Code plugin</h2>
-  <p class="sub">Put Atestra in front of every tool call your coding agent makes. Two commands inside Claude Code, then restart. Needs Python 3.9+; Atestra sets up its own private environment on first run.</p>
-  <div class="two">
-    <ol class="steps">
-      <li><strong>Add the Atestra marketplace</strong>
-<div class="copy"><button data-copy>copy</button><pre>/plugin marketplace add https://atestra.io/marketplace.json</pre></div></li>
-      <li><strong>Install the plugin</strong>
-<div class="copy"><button data-copy>copy</button><pre>/plugin install atestra@atestra</pre></div></li>
-      <li><strong>Restart Claude Code, then work as usual</strong><br><span class="dim">Every tool call now gets a signed decision and receipt. Try asking Claude to write to a <code>.env</code> file and watch it get denied.</span></li>
-    </ol>
-    <div class="card">
-      <h3>Commands</h3>
-      <table style="font-size:14px">
-        <tr><td><code>/atestra:audit</code></td><td style="text-align:left;white-space:normal;color:var(--muted)">This session's receipts and chain check</td></tr>
-        <tr><td><code>/atestra:verify</code></td><td style="text-align:left;white-space:normal;color:var(--muted)">Verify every signature and hash link</td></tr>
-        <tr><td><code>/atestra:policy</code></td><td style="text-align:left;white-space:normal;color:var(--muted)">Show the policy and how to change it</td></tr>
-        <tr><td><code>/atestra:status</code></td><td style="text-align:left;white-space:normal;color:var(--muted)">Setup state and kill switch</td></tr>
-      </table>
-      <p style="margin-top:14px;font-size:14px">Plugin zip: <a href="/plugin/atestra-plugin-0.3.0.zip">atestra-plugin-0.3.0.zip</a></p>
+<section style="max-width: 1120px; margin: 0 auto; padding: 88px 24px">
+  <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">What Atestra does</p>
+  <h2 style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 40px; max-width: 720px">Guardrails your agent cannot talk its way around</h2>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px">
+    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 28px; background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,0.04)">
+      <div style="width: 44px; height: 44px; border-radius: 12px; background: #e7f5f1; display: flex; align-items: center; justify-content: center; margin-bottom: 20px"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2f7a6b" stroke-width="2"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"></path><path d="M8.5 12l2.5 2.5 4.5-5"></path></svg></div>
+      <h3 style="font-size: 22px; margin: 0 0 10px; letter-spacing: -0.01em">Checks each action</h3>
+      <p style="margin: 0; color: #344054; font-size: 17px">Before a tool call runs, Atestra checks who is asking, whether the request is fresh, and whether the policy allows it.</p>
+    </div>
+    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 28px; background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,0.04)">
+      <div style="width: 44px; height: 44px; border-radius: 12px; background: #eaf0ff; display: flex; align-items: center; justify-content: center; margin-bottom: 20px"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#3354b8" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></div>
+      <h3 style="font-size: 22px; margin: 0 0 10px; letter-spacing: -0.01em">Keeps the policy out of reach</h3>
+      <p style="margin: 0; color: #344054; font-size: 17px">Allowed actions, limits and the stop switch live outside the agent. A confused or tricked agent cannot change them.</p>
+    </div>
+    <div style="border: 1px solid #e3e6ea; border-radius: 16px; padding: 28px; background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,0.04)">
+      <div style="width: 44px; height: 44px; border-radius: 12px; background: #f1ecff; display: flex; align-items: center; justify-content: center; margin-bottom: 20px"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#6941c6" stroke-width="2"><path d="M9 7h11M9 12h11M9 17h11"></path><circle cx="4.5" cy="7" r="1.5"></circle><circle cx="4.5" cy="12" r="1.5"></circle><circle cx="4.5" cy="17" r="1.5"></circle></svg></div>
+      <h3 style="font-size: 22px; margin: 0 0 10px; letter-spacing: -0.01em">Records every decision</h3>
+      <p style="margin: 0; color: #344054; font-size: 17px">Each allow, deny and approval request is signed and linked to the one before. Change or delete one and the check fails.</p>
     </div>
   </div>
-</div></section>
+</section>
 
-<section id="policy"><div class="wrap two">
-  <div>
-    <h2>A policy your agent can't edit</h2>
-    <p class="sub">Atestra only ever narrows what Claude can do: an allowed call still goes through Claude Code's normal permission prompts. Out of the box it denies the dangerous and asks you about anything that leaves your machine.</p>
-    <p class="sub" style="margin:0">Your policy lives in the plugin's data folder, which Claude is blocked from touching. A repository can add stricter rules in <code>.claude/atestra.json</code>, never looser ones. Flip <code>"revoked": true</code> to stop every tool call.</p>
+<section id="how" style="background: #f6f7f9; border-top: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea">
+  <div style="max-width: 1120px; margin: 0 auto; padding: 88px 24px">
+    <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">How it works</p>
+    <h2 style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 40px">Every call passes four checks</h2>
+    <ol style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px">
+      <li style="background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px">
+        <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: #0f2a47; color: #fff; font: 600 15px 'JetBrains Mono', monospace; margin-bottom: 16px">01</span>
+        <h3 style="font-size: 20px; margin: 0 0 8px">Register the agent</h3><p style="margin: 0; font-size: 17px; color: #344054">An admin records the agent, its owner and the policy it must follow.</p></li>
+      <li style="background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px">
+        <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: #0f2a47; color: #fff; font: 600 15px 'JetBrains Mono', monospace; margin-bottom: 16px">02</span>
+        <h3 style="font-size: 20px; margin: 0 0 8px">Sign the exact action</h3><p style="margin: 0; font-size: 17px; color: #344054">The agent signs it with a single-use code that expires in 60 seconds, so copies are rejected.</p></li>
+      <li style="background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px">
+        <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: #0f2a47; color: #fff; font: 600 15px 'JetBrains Mono', monospace; margin-bottom: 16px">03</span>
+        <h3 style="font-size: 20px; margin: 0 0 8px">Atestra decides</h3><p style="margin: 0; font-size: 17px; color: #344054">It allows the call, denies it, or asks a person to approve it first.</p></li>
+      <li style="background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; padding: 24px">
+        <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: #2f7a6b; color: #fff; font: 600 15px 'JetBrains Mono', monospace; margin-bottom: 16px">04</span>
+        <h3 style="font-size: 20px; margin: 0 0 8px">Record the decision</h3><p style="margin: 0; font-size: 17px; color: #344054">A signed receipt joins the audit chain. Anyone can check it with Atestra's public key.</p></li>
+    </ol>
   </div>
-<pre><span class="dim"># default rules</span>
-<span class="no">deny</span>  rm -rf / or ~
-<span class="no">deny</span>  curl ... | sh
-<span class="no">deny</span>  git push --force
-<span class="no">deny</span>  writes to .env, keys, ~/.ssh, cloud creds
-<span class="no">deny</span>  touching Atestra's own policy or receipts
-<span style="color:var(--warn)">ask</span>   git push, npm publish, terraform apply,
-      kubectl apply/delete, vercel --prod
-<span style="color:var(--warn)">ask</span>   reading private keys
-<span class="ok">defer</span> everything else to Claude Code's prompts</pre>
-</div></section>
+</section>
 
-<section id="open-source"><div class="wrap">
-  <h2>Built in the open</h2>
-  <p class="sub">Atestra is a free, open research project, not a product. There's no paid tier, no account and no telemetry. All of it is on GitHub: the protocol, the gateway, the policy engine and the tests. Read it, break it, improve it.</p>
-  <div class="grid">
-    <div class="card"><h3>Readable by design</h3><p>Plain Python and shell, under 2,000 lines you can audit in an afternoon. No minified or compiled code.</p></div>
-    <div class="card"><h3>Tested in CI</h3><p>Unit and end-to-end tests run on every push across macOS and Linux, and the plugin manifest is validated too.</p></div>
-    <div class="card"><h3>Honest about limits</h3><p>Known gaps are written down in SECURITY.md, not buried. Found a bypass? That's a contribution.</p></div>
-    <div class="card"><h3>Contribute</h3><p>Good first issues: new policy rules, bypass reports, an independent receipt verifier. See <a href="https://github.com/jwhits24/atestra/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p></div>
+<section id="evidence" style="max-width: 1120px; margin: 0 auto; padding: 88px 24px">
+  <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">Compliance evidence</p>
+  <h2 style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 16px">Evidence for ISO/IEC 42001 and the EU AI Act</h2>
+  <p style="margin: 0 0 36px; max-width: 720px; color: #344054">Atestra produces records that support several controls auditors ask about. It does not make your organisation compliant on its own.</p>
+  <div style="border: 1px solid #e3e6ea; border-radius: 16px; overflow: hidden">
+    <table class="t" style="font-size: 17px">
+      <thead><tr>
+        <th scope="col" style="width: 36%">Requirement</th>
+        <th scope="col" style="width: 50%">What Atestra gives you</th>
+        <th scope="col" style="width: 14%">Status</th>
+      </tr></thead>
+      <tbody>
+        <tr><th scope="row">ISO/IEC 42001 A.6.2.8 Event logs</th><td>A signed, tamper-evident record of every agent action and decision</td><td><span style="display: inline-block; background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Working</span></td></tr>
+        <tr><th scope="row">ISO/IEC 42001 A.6.2.6 Monitoring</th><td>Allow, deny and approval counts for each agent and session</td><td><span style="display: inline-block; background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Working</span></td></tr>
+        <tr><th scope="row">EU AI Act Article 12 Record-keeping</th><td>Automatic logs that an auditor can verify offline</td><td><span style="display: inline-block; background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Working</span></td></tr>
+        <tr><th scope="row">EU AI Act Article 14 Human oversight</th><td>Approval before risky actions, and a stop switch that blocks every call</td><td><span style="display: inline-block; background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Working</span></td></tr>
+        <tr><th scope="row">EU AI Act Article 26 Deployer duties</th><td>Named owners for each agent, and logs kept for at least 6 months</td><td><span style="display: inline-block; background: #eef0f3; color: #344054; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Planned</span></td></tr>
+      </tbody>
+    </table>
   </div>
-  <div class="cta" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:28px"><a class="btn primary" href="https://github.com/jwhits24/atestra">★ Star on GitHub</a><a class="btn" href="https://github.com/jwhits24/atestra/issues">Open an issue</a><a class="btn" href="https://github.com/jwhits24/atestra/blob/main/README.md#roadmap">Roadmap</a></div>
-</div></section>
+</section>
 
-<section id="status"><div class="wrap">
-  <h2>Where the prototype stands</h2>
-  <p class="sub">We'd rather tell you exactly what exists than oversell it.</p>
-  <table>
-    <tr><td>Signed, challenge-bound actions with replay and impersonation rejection</td><td><span class="tag on">working</span></td></tr>
-    <tr><td>Policy enforcement: actions, vendors, per-transaction and daily limits, revocation</td><td><span class="tag on">working</span></td></tr>
-    <tr><td>Signed, hash-linked SQLite receipts with independent verification</td><td><span class="tag on">working</span></td></tr>
-    <tr><td>Claude Code plugin: every tool call gated and receipted, result hashes bound</td><td><span class="tag on">working</span></td></tr>
-    <tr><td>Gateway as an isolated service with authenticated transport and durable state</td><td><span class="tag off">next milestone</span></td></tr>
-    <tr><td>Gateway for other agents and MCP servers beyond Claude Code</td><td><span class="tag off">planned</span></td></tr>
-    <tr><td>Hardware-protected keys (TPM) and remote attestation</td><td><span class="tag exp">experimental, unverified</span></td></tr>
-    <tr><td>Admin console for enrollment, policy, revocation and audit</td><td><span class="tag off">planned</span></td></tr>
-  </table>
-  <p class="note" style="margin-top:28px">Atestra is a research prototype. In the plugin, the agent signer and the gateway run on your machine as the same user with software keys: it demonstrates the protocol, enforced policy and audit trail, but it is not an isolation boundary, and pattern rules catch obvious cases, not every way to phrase a command. It has not had a security audit and is not for production or real financial decisions. The optional TPM signing path has not been tested on physical hardware and is not remote attestation. Hardware can protect keys; it cannot make an agent's decisions correct, and no gateway prevents every prompt injection or compromise.</p>
-</div></section>
+<section id="status" style="max-width: 1120px; margin: 0 auto; padding: 0 24px 96px">
+  <div style="display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
+    <div style="flex: 1 1 320px; min-width: 0">
+      <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">Prototype status</p>
+      <h2 style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 16px">What works today</h2>
+      <p style="margin: 0 0 28px; color: #344054">We would rather tell you exactly what works than oversell it.</p>
+      <div style="display: flex; gap: 16px; align-items: flex-start; background: #fff8e6; border: 1px solid #f5d58a; border-radius: 14px; padding: 20px">
+        <span aria-hidden="true" style="flex: none; width: 32px; height: 32px; border-radius: 50%; background: #0b1a2e; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px">!</span>
+        <p style="margin: 0; font-weight: 600; font-size: 17px">Do not use Atestra to protect production systems or real money yet. In the plugin, the agent and the gateway run on your computer as the same user, so it is not a security boundary. It has not had a security audit.</p>
+      </div>
+    </div>
+    <dl style="flex: 1.3 1 440px; min-width: 0; margin: 0; border: 1px solid #e3e6ea; border-radius: 16px; overflow: hidden; font-size: 17px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 16px 20px; border-bottom: 1px solid #e3e6ea"><dt>Signed, single-use actions</dt><dd style="margin: 0"><span style="background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Working</span></dd></div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 16px 20px; border-bottom: 1px solid #e3e6ea"><dt>Policy rules, limits and the stop switch</dt><dd style="margin: 0"><span style="background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Working</span></dd></div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 16px 20px; border-bottom: 1px solid #e3e6ea"><dt>Claude Code plugin for every tool call</dt><dd style="margin: 0"><span style="background: #e7f5f1; color: #0d4a35; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Working</span></dd></div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 16px 20px; border-bottom: 1px solid #e3e6ea"><dt>Gateway as a separate service</dt><dd style="margin: 0"><span style="background: #eaf0ff; color: #1f3a8a; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Next</span></dd></div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 16px 20px; border-bottom: 1px solid #e3e6ea"><dt>Admin console and evidence pack export</dt><dd style="margin: 0"><span style="background: #eef0f3; color: #344054; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Planned</span></dd></div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 16px 20px"><dt>Hardware-protected keys (TPM)</dt><dd style="margin: 0"><span style="background: #fff1d6; color: #6b4100; border-radius: 999px; padding: 1px 10px; font-size: 14px; font-weight: 600">Experimental</span></dd></div>
+    </dl>
+  </div>
+</section>
 
-<footer><div class="wrap">
-  <span>Atestra is open source under Apache-2.0 · <a href="https://github.com/jwhits24/atestra">GitHub</a></span>
-  <span><a href="/marketplace.json">marketplace.json</a> · <a href="#install">Install</a> · <a href="#status">Status</a></span>
-</div></footer>
+<section id="open-source" style="background: #f6f7f9; border-top: 1px solid #e3e6ea; border-bottom: 1px solid #e3e6ea; margin-bottom: 96px">
+  <div style="max-width: 1120px; margin: 0 auto; padding: 88px 24px; display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
+    <div style="flex: 1 1 380px; min-width: 0">
+      <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #2f7a6b">Built in the open</p>
+      <h2 style="font-size: 42px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 16px">Not a product. An open project you can read, run and improve.</h2>
+      <p style="margin: 0 0 28px; color: #344054">Atestra is a community project, not a business. There is no paid tier and nothing to sign up for. Every design decision, test result and known gap is in the repository.</p>
+      <div style="background: #0b1424; border-radius: 14px; padding: 18px 20px; font: 15px/1.8 'JetBrains Mono', monospace; color: #d5dceb; white-space: pre; overflow-x: auto"><span style="color: #7d8aa0">$</span> git clone https://github.com/jwhits24/atestra
+<span style="color: #7d8aa0">$</span> cd atestra &amp;&amp; python -m unittest discover -s tests
+<span style="color: #7fe0c8">  all tests passed</span></div>
+    </div>
+    <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <a href="https://github.com/jwhits24/atestra" style="display: flex; gap: 18px; align-items: flex-start; background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; padding: 22px 24px; text-decoration: none; color: #101828">
+        <span style="flex: none; width: 40px; height: 40px; border-radius: 10px; background: #e7f5f1; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2f7a6b" stroke-width="2"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"></path></svg></span>
+        <span><strong style="display: block; font-size: 19px; margin-bottom: 4px">Read the code</strong><span style="font-size: 17px; color: #344054">Small, readable Python under Apache-2.0. Fork it, self-host it, audit it.</span></span>
+      </a>
+      <a href="https://github.com/jwhits24/atestra/blob/main/CONTRIBUTING.md" style="display: flex; gap: 18px; align-items: flex-start; background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; padding: 22px 24px; text-decoration: none; color: #101828">
+        <span style="flex: none; width: 40px; height: 40px; border-radius: 10px; background: #eaf0ff; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#3354b8" stroke-width="2"><circle cx="6" cy="6" r="2.5"></circle><circle cx="6" cy="18" r="2.5"></circle><circle cx="18" cy="9" r="2.5"></circle><path d="M6 8.5v7M18 11.5c0 3-4 3.5-10 4.5"></path></svg></span>
+        <span><strong style="display: block; font-size: 19px; margin-bottom: 4px">Pick up a good first issue</strong><span style="font-size: 17px; color: #344054">Policy rules, docs and tests are the easiest places to start. The contributing guide explains how.</span></span>
+      </a>
+      <a href="https://github.com/jwhits24/atestra/blob/main/README.md#roadmap" style="display: flex; gap: 18px; align-items: flex-start; background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; padding: 22px 24px; text-decoration: none; color: #101828">
+        <span style="flex: none; width: 40px; height: 40px; border-radius: 10px; background: #f1ecff; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#6941c6" stroke-width="2"><path d="M4 20V6M4 6h11l-2 3.5 2 3.5H4"></path></svg></span>
+        <span><strong style="display: block; font-size: 19px; margin-bottom: 4px">Follow the public roadmap</strong><span style="font-size: 17px; color: #344054">Milestones are in the README roadmap; open questions live in GitHub issues. Ideas and critiques are welcome.</span></span>
+      </a>
+    </div>
+  </div>
+</section>
 
+<section style="max-width: 1120px; margin: 0 auto; padding: 0 24px 96px">
+  <div style="position: relative; overflow: hidden; border-radius: 24px; background: #0b1a2e; color: #fff; padding: 64px 40px; text-align: center">
+    <div aria-hidden="true" style="position: absolute; left: 50%; top: 40%; width: 900px; height: 500px; margin-left: -450px; border-radius: 50%; background: radial-gradient(closest-side, rgba(62,142,126,0.45), rgba(79,124,255,0.22) 60%, rgba(11,26,46,0) 100%)"></div>
+    <div style="position: relative">
+      <h2 style="font-size: 40px; line-height: 1.12; letter-spacing: -0.025em; margin: 0 0 14px">Try it in your next Claude Code session</h2>
+      <p style="margin: 0 0 30px; color: #d5dceb">Two commands, then restart. If it helps you, a star or an issue helps the project.</p>
+      <a href="/install" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 26px; margin: 0 6px 10px; border-radius: 999px; background: #fff; color: #0b1a2e; text-decoration: none; font-weight: 700; font-size: 18px">Install Atestra
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="#0b1a2e" stroke-width="2.4"></path></svg>
+      </a>
+      <a href="https://github.com/jwhits24/atestra" style="display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 26px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.4); color: #fff; text-decoration: none; font-weight: 600; font-size: 18px"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="#fff" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>Star on GitHub</a>
+    </div>
+  </div>
+</section>
+</main>
+<footer style="background: #f6f7f9; border-top: 1px solid #e3e6ea; ">
+  <div style="max-width: 1120px; margin: 0 auto; padding: 20px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; font-size: 15px">
+    <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px">
+      <li><a href="/install">Install</a></li>
+      <li><a href="#status">Prototype status</a></li>
+      <li><a href="https://github.com/jwhits24/atestra">Source code</a></li><li><a href="https://github.com/jwhits24/atestra/blob/main/SECURITY.md">Security</a></li>
+    </ul>
+    <p style="margin: 0; color: #475467">Open source under Apache-2.0. Not affiliated with any government.</p>
+  </div>
+</footer>
+</div>
 <script>
-document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{
-  navigator.clipboard.writeText(b.nextElementSibling.innerText).then(()=>{b.textContent='copied';setTimeout(()=>b.textContent='copy',1500)});
-}));
+document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var c=b.previousElementSibling;navigator.clipboard.writeText(c.innerText.trim()).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)})})});
 </script>
 </body>
 </html>

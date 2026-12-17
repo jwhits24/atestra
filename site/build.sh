@@ -29,5 +29,5 @@ cat > "$SITE/public/marketplace.json" <<JSON
   ]
 }
 JSON
-sed -i.bak "s#/plugin/atestra-plugin-[0-9.]*\.zip#/plugin/$ZIP#g; s#atestra-plugin-[0-9.]*\.zip</a>#$ZIP</a>#g" "$SITE/public/index.html" && rm -f "$SITE/public/index.html.bak"
+for f in "$SITE/public/index.html" "$SITE/public/install.html"; do sed -i.bak "s#/plugin/atestra-plugin-[0-9.]*\.zip#/plugin/$ZIP#g; s#Plugin zip, version [0-9.]*<#Plugin zip, version $VERSION<#g" "$f" && rm -f "$f.bak"; done
 echo "Built $ZIP sha256=$SHA"
