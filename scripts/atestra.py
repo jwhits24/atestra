@@ -83,7 +83,7 @@ _REDACTIONS = [
 # masked on the original text first.
 _PEM = _REDACTIONS[0][0]
 _URL_USERINFO = re.compile(r'(\b[A-Za-z][\w+.-]*://[^/\s:@\'"]+:)(?:' + _Q.replace('|$', '') + r'|[^@\s\'"/])+@')
-_URL_WORD = re.compile(r'^(.*?\b[A-Za-z][\w+.-]*://[^/:@\s]*:)(.*)@([^@]*)$', re.S)   # also after NAME= or --flag=
+_URL_WORD = re.compile(r'^((?:[\w.-]+=|--[\w-]+=)?[A-Za-z][\w+.-]*://[^/:@\s]*:)(.*)@([^@]*)$', re.S)   # also right after NAME= or --flag=
 
 _OPS = ' \t\r\n;&|()<>`'
 _KEYNAME = re.compile(r'(?i)(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*$')
@@ -141,12 +141,13 @@ def _mask_words(text):
         elif re.match(r'(?i)--(?:user)=', v) and ':' in v: rep = v.split(':', 1)[0] + ':[REDACTED]'
         elif ctx & {'mysql', 'sshpass'} and v.startswith('-p') and len(v) > 2: rep = '-p[REDACTED]'
         elif v.startswith('-u') and ':' in v and len(v) > 2: rep = v.split(':', 1)[0] + ':[REDACTED]'
-        elif _URL_WORD.match(v):  # the whole password in https://user:password@host, whatever it contains
-            u = _URL_WORD.match(v); m = _KEYVAL.match(u.group(3))
-            rep = u.group(1) + '[REDACTED]@' + (m.group(1) + '[REDACTED]' if m and m.group(2) else u.group(3))
         else:
-            m = _KEYVAL.match(v)
-            if m and m.group(2): rep = m.group(1) + '[REDACTED]'
+            m, u = _KEYVAL.match(v), _URL_WORD.match(v)
+            if m and m.group(2) and (not u or '://' not in m.group(1)):
+                rep = m.group(1) + '[REDACTED]'      # a secret label before any URL: the whole value, URL included
+            elif u:  # the whole password in https://user:password@host, whatever it contains
+                m = _KEYVAL.match(u.group(3))
+                rep = u.group(1) + '[REDACTED]@' + (m.group(1) + '[REDACTED]' if m and m.group(2) else u.group(3))
         if rep is not None:
             out.append(text[last:a]); out.append(rep); last = b
     out.append(text[last:])

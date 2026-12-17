@@ -482,6 +482,12 @@ class MainReviewFindings(unittest.TestCase):
         self.assertEqual(A._glob_names('rm -rf ~/.{atestra,foo}*', {home + '/.atestra'}), 'deny')   # small brace groups still expand
         self.assertIsNone(A._glob_names('echo ' + group * 3, {home + '/.atestra'}))              # no wildcard, nothing to expand
 
+    def test_secret_values_holding_urls_are_redacted_whole(self):
+        for t in ('PASSWORD="myLEAK passLEAK https://u:pLEAK@h moreLEAK"', '--password="aLEAK bLEAK https://u:pLEAK@h"',
+                  "export DB_PASSWORD='w1LEAK w2LEAK postgres://u:x@h w3LEAK'", 'token: "aLEAK https://u:p@h bLEAK"',
+                  'curl --token="aLEAK https://u:pLEAK@h bLEAK" x'):
+            self.assertNotIn('LEAK', A.redact(t), t)
+
     def test_tampered_decision_cannot_inject_html(self):
         import readable as R
         evil = '"><script>alert(1)</script>'
