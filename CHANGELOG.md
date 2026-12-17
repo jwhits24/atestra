@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0 — 2026-12-17
+
+- Org mapping: roles from your identity provider. `scripts/orgmap.py` maps SCIM or CSV directory exports (groups, department, title, userType) to a catalog of nine restrict-only roles (`roles/catalog.json`), flags separation-of-duties conflicts, writes one Claude Code managed-settings configuration per role for group-based rollout, an access review CSV, and joiner/mover/leaver diffs. The plugin applies `ATESTRA_ROLE` and records the role in every receipt; an unknown role asks about every call. See docs/ORG-MAPPING.md.
+
 ## 1.2.0 — 2026-12-17
 
 - New `/atestra:update` command: shows the installed and latest Atestra versions and any PyPI security advisories against the installed `cryptography` and `mcp`, with safe update steps. Read-only; it only contacts the network when you run it.

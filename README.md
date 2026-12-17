@@ -89,6 +89,8 @@ Claude Code's managed settings can install Atestra for everyone and stop users f
 
 With `allowManagedHooksOnly`, user, project and ordinary plugin hooks are blocked, but hooks from plugins force-enabled in managed `enabledPlugins` still run, so Atestra keeps working and a user's own `disableAllHooks` can't turn it off. Ready-made files, including recommended and strict organisation policies, are in [admin/](admin/README.md). See Claude Code's [settings](https://code.claude.com/docs/en/settings) and [hooks](https://code.claude.com/docs/en/hooks-reference) docs; check your Claude Code version supports these keys before relying on them.
 
+For hundreds of people, don't set permissions by hand: [org mapping](docs/ORG-MAPPING.md) gives each person a role (developer, data, platform, security, business, auditor, contractor, restricted) from your identity provider's groups and attributes, and writes the per-group managed settings that deliver it. Joiners, movers and leavers follow your IdP through SCIM.
+
 To add daily reports, the real-time log and backups for every employee in the same file, see [admin/REPORTING.md](admin/REPORTING.md).
 
 ## Updates and patching

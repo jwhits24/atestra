@@ -22,7 +22,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 AUDIENCE = 'atestra-claude-code-v1'
 ASSURANCE = 'software_demo_only'
 CHALLENGE_TTL = 60
@@ -237,10 +237,13 @@ def merge_org_policy(policy):
         return {**policy, '_org_error': f'organisation policy {path} could not be read ({type(e).__name__})'}
     rules = [r for r in org.get('rules', []) if isinstance(r, dict) and r.get('decision') in ('deny', 'ask')]
     caps = [c for c in (policy.get('max_calls_per_session'), org.get('max_calls_per_session')) if isinstance(c, int)]
-    return {**policy, 'rules': rules + policy.get('rules', []),
+    out = {**policy, 'rules': rules + policy.get('rules', []),
             'revoked': bool(policy.get('revoked')) or bool(org.get('revoked')),
             'max_calls_per_session': min(caps) if caps else None,
             '_org_policy': str(path), '_org_policy_sha256': sha256_hex(path.read_bytes())}
+    # A per-role org file (from orgmap.py settings) names its role, so MDM-deployed roles show in receipts too.
+    if isinstance(org.get('role'), str) and org['role'].strip(): out['_org_role'] = org['role'].strip()
+    return out
 
 def load_policy(d):
     p = d / 'policy.json'
@@ -257,7 +260,30 @@ def load_policy(d):
             policy = {**policy, 'rules': rules + policy.get('rules', [])}
         except (ValueError, OSError):
             pass
-    return merge_org_policy(policy)
+    return apply_role(merge_org_policy(policy))
+
+def apply_role(policy):
+    """ATESTRA_ROLE, set per IdP group by the admin's managed settings, adds that role's deny/ask rules.
+    Unset means a personal install: no role. An unknown role or an unreadable catalog fails closed."""
+    role = (os.environ.get('ATESTRA_ROLE') or '').strip()
+    org_role = policy.pop('_org_role', None)
+    if org_role and not role:
+        return {**policy, 'role': org_role}  # the org file already carries the role's rules
+    if not role: return policy
+    if org_role and org_role != role:
+        # The environment must never pick a looser role than the one the admin installed: a person decides.
+        return {**policy, 'role': f'conflict:{org_role}|{role}', 'rules': [
+            {'tools': '.*', 'match': '.', 'decision': 'ask',
+             'reason': f'ATESTRA_ROLE {role!r} differs from the installed organisation policy role {org_role!r}, so a person must decide'}]
+            + policy.get('rules', [])}
+    try:
+        import importlib.util  # load by path, so nothing earlier on sys.path can stand in for it
+        spec = importlib.util.spec_from_file_location('atestra_orgmap', Path(__file__).resolve().parent / 'orgmap.py')
+        orgmap = importlib.util.module_from_spec(spec); spec.loader.exec_module(orgmap)
+        rules = orgmap.role_rules(orgmap.load_catalog(), role)
+    except Exception as e:  # unknown role, missing or broken catalog: a person decides every call
+        rules = [{'tools': '.*', 'match': '.', 'decision': 'ask', 'reason': f'Atestra role {role!r} could not be loaded ({type(e).__name__}), so a person must decide'}]
+    return {**policy, 'role': role, 'rules': rules + policy.get('rules', [])}
 
 class Store:
     def __init__(self, d):
@@ -581,6 +607,7 @@ class Gateway:
                     'agent_signature': signature, 'key_assurance': agent[2],
                     'policy_sha256': sha256_hex(canonical(self.policy)), 'timestamp': now,
                 }
+                if self.policy.get('role'): body['role'] = self.policy['role']
                 receipt = self._append(db, body, action['session'], action.get('tool_use_id'), action['tool'])
                 db.execute('COMMIT')
                 return receipt
@@ -802,6 +829,7 @@ def cmd_status(args):
     print(f'Data: {d}')
     print(f"Gateway receipt key fingerprint: {fingerprint(public_pem(gw.key.public_key()))}")
     print(f"Kill switch: {'ON (all tool calls denied)' if gw.policy.get('revoked') else 'off'}")
+    print(f"Role: {gw.policy.get('role') or 'none (personal install; set by your admin through ATESTRA_ROLE)'}")
     print(f'Assurance: {ASSURANCE}')
 
 def cmd_status_json(args):
@@ -823,7 +851,7 @@ def cmd_status_json(args):
                            'reasons': b['reasons']})
     print(json.dumps({'version': VERSION, 'on': not gw.policy.get('revoked'), 'org_policy': gw.policy.get('_org_policy'), 'chain_valid': ok, 'receipts': len(rs),
                       'session_counts': counts, 'recent': recent, 'policy_sha256': sha256_hex(canonical(gw.policy))[:12],
-                      'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE}))
+                      'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE, 'role': gw.policy.get('role')}))
 
 UPDATE_URL = 'https://raw.githubusercontent.com/jwhits24/atestra/main/.claude-plugin/plugin.json'
 PYPI_URL = 'https://pypi.org/pypi'

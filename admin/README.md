@@ -30,6 +30,10 @@ Atestra's own built-in defaults (no `rm -rf /`, no reading or writing keys and `
 
 An installed file always wins over the `ATESTRA_ORG_POLICY` environment variable, which only applies on machines with no installed file (handy for trying a template on your own machine).
 
+## Different rules for different teams
+
+To give developers, data teams, contractors, auditors and others different limits without setting anyone up by hand, use [org mapping](../docs/ORG-MAPPING.md). It reads your identity provider's directory and generates one managed-settings configuration (Enterprise group settings) or one organisation policy file (MDM) per role, built on the files here.
+
 ## What the managed settings do
 
 - Add the Atestra marketplace with auto-update on, and force-enable the plugin (`enabledPlugins`).

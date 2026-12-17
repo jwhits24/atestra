@@ -1,0 +1,663 @@
+{
+  "_comment": "Atestra role catalog. Each role only ADDS deny or ask rules on top of the baseline policy; no role can loosen it, and Atestra never auto-approves. 'level' is how restrictive a role is (higher = tighter) and sets the ranking of group configurations. 'claude_permissions' are Claude Code's own permission rules, delivered in managed settings that users cannot override.",
+  "version": 1,
+  "baseline_claude_permissions": {
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(rm -rf /)",
+      "Bash(rm -rf ~)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Edit(~/.ssh/**)",
+      "Edit(~/.aws/credentials)",
+      "Edit(**/*.pem)"
+    ],
+    "ask": [
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/credentials)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "separation_of_duties": [
+    {
+      "roles": [
+        "atestra-admin",
+        "auditor"
+      ],
+      "why": "people who set the policy must not be the ones who audit it"
+    },
+    {
+      "roles": [
+        "atestra-admin",
+        "contractor"
+      ],
+      "why": "external staff must not administer the control"
+    },
+    {
+      "roles": [
+        "security",
+        "auditor"
+      ],
+      "why": "security operators must not audit their own controls"
+    }
+  ],
+  "roles": {
+    "restricted": {
+      "title": "Restricted (default)",
+      "level": 90,
+      "for": "Anyone the mapping does not place, including new joiners whose role is not yet known. Least privilege by default.",
+      "atestra_rules": [
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "pushing code is outside the restricted role",
+          "field": "command",
+          "match": "\\bgit\\s+push\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "publishing packages, images or production deploys is outside this role",
+          "field": "command",
+          "match": "\\b(npm\\s+publish|cargo\\s+publish|twine\\s+upload|gem\\s+push|docker\\s+push|vercel\\s+(deploy\\s+)?--prod|gh\\s+release\\s+create)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "infrastructure and cloud commands are outside the restricted role",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az|kubectl|terraform|helm|pulumi)\\s"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "security testing tools are limited to the security role",
+          "field": "command",
+          "match": "\\b(nmap|masscan|sqlmap|hydra|nikto|msfconsole|msfvenom|john|hashcat|responder|crackmapexec|netexec)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "restricted role: every shell command needs a person's approval",
+          "field": "command",
+          "match": "."
+        },
+        {
+          "tools": "^(Write|Edit|MultiEdit|NotebookEdit)$",
+          "decision": "ask",
+          "reason": "restricted role: file changes need a person's approval",
+          "match": "."
+        },
+        {
+          "tools": "^(WebFetch|WebSearch)$",
+          "decision": "ask",
+          "reason": "restricted role: web access needs a person's approval",
+          "match": "."
+        },
+        {
+          "tools": "^mcp__",
+          "decision": "ask",
+          "reason": "restricted role: connector and MCP tools need a person's approval",
+          "match": "."
+        }
+      ],
+      "claude_permissions": {
+        "deny": [
+          "Bash(git push *)",
+          "Bash(npm publish *)",
+          "Bash(docker push *)",
+          "Bash(terraform *)",
+          "Bash(kubectl *)",
+          "Bash(aws *)",
+          "Bash(gcloud *)",
+          "Bash(az *)"
+        ],
+        "ask": [
+          "Bash",
+          "Edit",
+          "WebFetch",
+          "WebSearch",
+          "mcp__*"
+        ],
+        "disableAutoMode": "disable"
+      }
+    },
+    "auditor": {
+      "title": "Auditor (read-only)",
+      "level": 80,
+      "for": "Internal audit, compliance, risk and GRC staff. Read and report only, so they never change what they review.",
+      "atestra_rules": [
+        {
+          "tools": "^(Write|Edit|MultiEdit|NotebookEdit)$",
+          "decision": "deny",
+          "reason": "auditor role is read-only: no file changes",
+          "match": "."
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "auditor role is read-only: no commits or pushes",
+          "field": "command",
+          "match": "\\bgit\\s+(commit|merge|rebase|reset|tag|cherry-pick|revert)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "auditor role is read-only: no commits or pushes",
+          "field": "command",
+          "match": "\\bgit\\s+push\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "publishing packages, images or production deploys is outside this role",
+          "field": "command",
+          "match": "\\b(npm\\s+publish|cargo\\s+publish|twine\\s+upload|gem\\s+push|docker\\s+push|vercel\\s+(deploy\\s+)?--prod|gh\\s+release\\s+create)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "auditor role is read-only: no infrastructure or cloud commands",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az|kubectl|terraform|helm|pulumi)\\s"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "auditor role is read-only: no database writes",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "auditor role is read-only: no database writes",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "security testing tools are limited to the security role",
+          "field": "command",
+          "match": "\\b(nmap|masscan|sqlmap|hydra|nikto|msfconsole|msfvenom|john|hashcat|responder|crackmapexec|netexec)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "auditor role: shell commands need a person's approval",
+          "field": "command",
+          "match": "."
+        }
+      ],
+      "claude_permissions": {
+        "deny": [
+          "Edit",
+          "Bash(git commit *)",
+          "Bash(git push *)",
+          "Bash(terraform *)",
+          "Bash(kubectl *)"
+        ],
+        "ask": [
+          "Bash",
+          "mcp__*"
+        ],
+        "disableAutoMode": "disable"
+      }
+    },
+    "contractor": {
+      "title": "Contractor or vendor",
+      "level": 70,
+      "for": "External, temporary or third-party staff (SCIM userType Contractor, Vendor, Temp). Can write code locally; cannot ship it or reach infrastructure.",
+      "atestra_rules": [
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "contractors cannot push; changes go through an employee's review",
+          "field": "command",
+          "match": "\\bgit\\s+push\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "publishing packages, images or production deploys is outside this role",
+          "field": "command",
+          "match": "\\b(npm\\s+publish|cargo\\s+publish|twine\\s+upload|gem\\s+push|docker\\s+push|vercel\\s+(deploy\\s+)?--prod|gh\\s+release\\s+create)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "infrastructure and cloud commands are outside the contractor role",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az|kubectl|terraform|helm|pulumi)\\s"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "contractors cannot export data in bulk",
+          "field": "command",
+          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*(\\bcopy\\b[\\s\\S]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "contractors cannot change databases",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "contractors cannot change databases",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "security testing tools are limited to the security role",
+          "field": "command",
+          "match": "\\b(nmap|masscan|sqlmap|hydra|nikto|msfconsole|msfvenom|john|hashcat|responder|crackmapexec|netexec)\\b"
+        },
+        {
+          "tools": "^Read$",
+          "decision": "deny",
+          "reason": "contractors cannot read private keys or cloud credentials",
+          "field": "file_path",
+          "match": "(\\.ssh/|\\.aws/|\\.config/gcloud/|\\.azure/|\\.kube/config|\\.env($|\\.))"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "contractor role: network transfers need a person's approval",
+          "field": "command",
+          "match": "\\b(curl|wget|scp|sftp|rsync|ssh|nc|ncat|ftp)\\b"
+        },
+        {
+          "tools": "^(WebFetch)$",
+          "decision": "ask",
+          "reason": "contractor role: web fetches need a person's approval",
+          "match": "."
+        },
+        {
+          "tools": "^mcp__",
+          "decision": "ask",
+          "reason": "contractor role: connector and MCP tools need a person's approval",
+          "match": "."
+        }
+      ],
+      "claude_permissions": {
+        "deny": [
+          "Bash(git push *)",
+          "Bash(npm publish *)",
+          "Bash(docker push *)",
+          "Bash(terraform *)",
+          "Bash(kubectl *)",
+          "Bash(helm *)",
+          "Bash(aws *)",
+          "Bash(gcloud *)",
+          "Bash(az *)",
+          "Read(~/.ssh/**)",
+          "Read(~/.aws/**)",
+          "Read(~/.kube/**)",
+          "Read(**/.env)",
+          "Read(**/.env.*)"
+        ],
+        "ask": [
+          "Bash(curl *)",
+          "Bash(wget *)",
+          "Bash(scp *)",
+          "Bash(ssh *)",
+          "WebFetch",
+          "mcp__*"
+        ],
+        "disableAutoMode": "disable"
+      }
+    },
+    "business": {
+      "title": "Business user",
+      "level": 60,
+      "for": "Non-engineering staff (sales, marketing, finance, HR, legal, operations, support) using Claude for documents, analysis and connectors.",
+      "atestra_rules": [
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "pushing code is outside the business role",
+          "field": "command",
+          "match": "\\bgit\\s+push\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "publishing packages, images or production deploys is outside this role",
+          "field": "command",
+          "match": "\\b(npm\\s+publish|cargo\\s+publish|twine\\s+upload|gem\\s+push|docker\\s+push|vercel\\s+(deploy\\s+)?--prod|gh\\s+release\\s+create)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "infrastructure and cloud commands are outside the business role",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az|kubectl|terraform|helm|pulumi)\\s"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "destructive database commands are outside the business role",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "business role: database changes need a person's approval",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "business role: bulk data exports need a person's approval",
+          "field": "command",
+          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*(\\bcopy\\b[\\s\\S]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "security testing tools are limited to the security role",
+          "field": "command",
+          "match": "\\b(nmap|masscan|sqlmap|hydra|nikto|msfconsole|msfvenom|john|hashcat|responder|crackmapexec|netexec)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "business role: shell commands need a person's approval",
+          "field": "command",
+          "match": "."
+        }
+      ],
+      "claude_permissions": {
+        "deny": [
+          "Bash(git push *)",
+          "Bash(terraform *)",
+          "Bash(kubectl *)",
+          "Bash(aws *)",
+          "Bash(gcloud *)",
+          "Bash(az *)"
+        ],
+        "ask": [
+          "Bash"
+        ],
+        "disableAutoMode": "disable"
+      }
+    },
+    "data": {
+      "title": "Data and analytics",
+      "level": 40,
+      "for": "Data scientists, analysts, data and ML engineers. Full local development; changes to shared data and bulk exports need a person.",
+      "atestra_rules": [
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "dropping or truncating tables is outside the data role; use a reviewed migration",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "data role: database writes need a person's approval",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(delete\\s+from|update\\s+\\w+\\s+set|alter\\s+table|insert\\s+into|grant|revoke)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "data role: bulk exports and copies to cloud storage need a person's approval",
+          "field": "command",
+          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*(\\bcopy\\b[\\s\\S]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "destroying infrastructure is outside the data role",
+          "field": "command",
+          "match": "\\b(terraform\\s+destroy|kubectl\\s+(delete|drain|cordon)|helm\\s+(uninstall|delete))\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "destroying cloud resources is outside the data role",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az)\\s+[^;&|\\n]*\\b(delete|terminate|remove|destroy|purge|rb)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "data role: cloud changes need a person's approval",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az)\\s+\\S+(\\s+\\S+)?\\s+(create|delete|put|update|modify|terminate|remove|attach|detach|set|deploy|run-instances|start|stop|reboot)[\\w-]*\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "security testing tools are limited to the security role",
+          "field": "command",
+          "match": "\\b(nmap|masscan|sqlmap|hydra|nikto|msfconsole|msfvenom|john|hashcat|responder|crackmapexec|netexec)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "publishing packages, images or production deploys is outside this role",
+          "field": "command",
+          "match": "\\b(npm\\s+publish|cargo\\s+publish|twine\\s+upload|gem\\s+push|docker\\s+push|vercel\\s+(deploy\\s+)?--prod|gh\\s+release\\s+create)\\b"
+        }
+      ],
+      "claude_permissions": {
+        "deny": [
+          "Bash(terraform destroy *)",
+          "Bash(kubectl delete *)"
+        ],
+        "ask": [
+          "Bash(git push *)",
+          "Bash(bq extract *)",
+          "Bash(aws s3 cp *)",
+          "Bash(aws s3 sync *)",
+          "Bash(gsutil *)"
+        ]
+      }
+    },
+    "developer": {
+      "title": "Software developer",
+      "level": 30,
+      "for": "Software engineers in product and R&D teams. Full local development; production and shared infrastructure changes go through CI/CD, not the agent.",
+      "atestra_rules": [
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "destroying infrastructure is outside the developer role; use the platform team or CI/CD",
+          "field": "command",
+          "match": "\\b(terraform\\s+destroy|kubectl\\s+(delete|drain|cordon)|helm\\s+(uninstall|delete))\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "destroying cloud resources is outside the developer role; use the platform team or CI/CD",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az)\\s+[^;&|\\n]*\\b(delete|terminate|remove|destroy|purge|rb)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "developer role: infrastructure changes need a person's approval",
+          "field": "command",
+          "match": "\\b(terraform\\s+(apply|import|state\\s+(rm|mv|push))|kubectl\\s+(apply|create|patch|replace|scale|rollout|edit|exec)|helm\\s+(install|upgrade|rollback))\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "developer role: cloud changes need a person's approval",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az)\\s+\\S+(\\s+\\S+)?\\s+(create|delete|put|update|modify|terminate|remove|attach|detach|set|deploy|run-instances|start|stop|reboot)[\\w-]*\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "dropping or truncating tables is outside the developer role; use a reviewed migration",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "developer role: bulk exports and copies to cloud storage need a person's approval",
+          "field": "command",
+          "match": "(?i)(\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*(\\bcopy\\b[\\s\\S]*\\bto\\b|\\\\copy\\b)|\\bbq\\s+extract\\b|\\baws\\s+s3\\s+(cp|sync|mv)\\b|\\bgsutil\\s+(-m\\s+)?(cp|rsync|mv)\\b|\\bgcloud\\s+storage\\s+(cp|rsync|mv)\\b|\\brclone\\s+(copy|sync)\\b|\\bazcopy\\b)"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "security testing tools are limited to the security role",
+          "field": "command",
+          "match": "\\b(nmap|masscan|sqlmap|hydra|nikto|msfconsole|msfvenom|john|hashcat|responder|crackmapexec|netexec)\\b"
+        }
+      ],
+      "claude_permissions": {
+        "deny": [
+          "Bash(terraform destroy *)",
+          "Bash(kubectl delete *)",
+          "Bash(helm uninstall *)"
+        ],
+        "ask": [
+          "Bash(git push *)",
+          "Bash(terraform apply *)",
+          "Bash(kubectl apply *)",
+          "Bash(docker push *)"
+        ]
+      }
+    },
+    "platform": {
+      "title": "Platform, SRE and DevOps",
+      "level": 20,
+      "for": "Infrastructure, platform, SRE, DevOps and IT operations engineers who own shared systems. Every infrastructure or cloud change still needs a person.",
+      "atestra_rules": [
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "platform role: destroying infrastructure needs a person's approval",
+          "field": "command",
+          "match": "\\b(terraform\\s+destroy|kubectl\\s+(delete|drain|cordon)|helm\\s+(uninstall|delete))\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "platform role: destroying cloud resources needs a person's approval",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az)\\s+[^;&|\\n]*\\b(delete|terminate|remove|destroy|purge|rb)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "platform role: infrastructure changes need a person's approval",
+          "field": "command",
+          "match": "\\b(terraform\\s+(apply|import|state\\s+(rm|mv|push))|kubectl\\s+(apply|create|patch|replace|scale|rollout|edit|exec)|helm\\s+(install|upgrade|rollback))\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "platform role: cloud changes need a person's approval",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az)\\s+\\S+(\\s+\\S+)?\\s+(create|delete|put|update|modify|terminate|remove|attach|detach|set|deploy|run-instances|start|stop|reboot)[\\w-]*\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "platform role: destructive database commands need a person's approval",
+          "field": "command",
+          "match": "(?i)\\b(psql|mysql|mariadb|sqlite3|bq|snowsql|sqlcmd|mongosh|clickhouse-client|duckdb)\\b[\\s\\S]*\\b(drop\\s+(table|database|schema)|truncate)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "deny",
+          "reason": "security testing tools are limited to the security role",
+          "field": "command",
+          "match": "\\b(nmap|masscan|sqlmap|hydra|nikto|msfconsole|msfvenom|john|hashcat|responder|crackmapexec|netexec)\\b"
+        }
+      ],
+      "claude_permissions": {
+        "deny": [],
+        "ask": [
+          "Bash(git push *)",
+          "Bash(terraform *)",
+          "Bash(kubectl *)",
+          "Bash(helm *)"
+        ]
+      }
+    },
+    "security": {
+      "title": "Security engineer",
+      "level": 20,
+      "for": "Security engineering and incident response. The only role that may run security testing tools, and only with a person's approval each time.",
+      "atestra_rules": [
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "security role: security testing tools run only with approval for authorised targets",
+          "field": "command",
+          "match": "\\b(nmap|masscan|sqlmap|hydra|nikto|msfconsole|msfvenom|john|hashcat|responder|crackmapexec|netexec)\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "security role: infrastructure changes need a person's approval",
+          "field": "command",
+          "match": "\\b(terraform\\s+(apply|import|state\\s+(rm|mv|push))|kubectl\\s+(apply|create|patch|replace|scale|rollout|edit|exec)|helm\\s+(install|upgrade|rollback))\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "security role: destroying infrastructure needs a person's approval",
+          "field": "command",
+          "match": "\\b(terraform\\s+destroy|kubectl\\s+(delete|drain|cordon)|helm\\s+(uninstall|delete))\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "security role: cloud changes need a person's approval",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az)\\s+\\S+(\\s+\\S+)?\\s+(create|delete|put|update|modify|terminate|remove|attach|detach|set|deploy|run-instances|start|stop|reboot)[\\w-]*\\b"
+        },
+        {
+          "tools": "^Bash$",
+          "decision": "ask",
+          "reason": "security role: destroying cloud resources needs a person's approval",
+          "field": "command",
+          "match": "\\b(aws|gcloud|az)\\s+[^;&|\\n]*\\b(delete|terminate|remove|destroy|purge|rb)\\b"
+        }
+      ],
+      "claude_permissions": {
+        "deny": [],
+        "ask": [
+          "Bash(git push *)",
+          "Bash(nmap *)",
+          "Bash(sqlmap *)",
+          "Bash(terraform *)",
+          "Bash(kubectl *)"
+        ]
+      }
+    },
+    "atestra-admin": {
+      "title": "Atestra administrator",
+      "level": 30,
+      "for": "The few people who sign Atestra policy and run the console. Their own agent gets developer limits; admin power lives in the console, not the agent.",
+      "inherits": "developer",
+      "atestra_rules": [],
+      "claude_permissions": {
+        "deny": [],
+        "ask": []
+      }
+    }
+  }
+}
