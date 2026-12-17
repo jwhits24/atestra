@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.2 — 2026-12-17
+
+- Security fixes from Vercel's re-review: the console no longer approves a machine's first key automatically when its backup listing was cut short (a hidden file could be a competing key); URL passwords are masked whole even when the URL follows NAME= or --flag= and its parts are quoted separately. A secret-labelled value that contains a URL (for example a quoted PASSWORD= passphrase) is masked whole.
 ## Unreleased
 
 - Report page: a period that crosses midnight (UTC) now names both dates in its heading, instead of only the start date.

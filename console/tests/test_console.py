@@ -488,6 +488,23 @@ class MainFindingTests(unittest.TestCase):
         self.assertFalse(any(n.startswith('backups/') for n in z.namelist()))
         self.assertTrue(all(m['backup_files_left_out'] for m in json.loads(z.read('verification.json'))['machines']))
 
+    def test_truncated_listing_never_auto_approves(self):
+        from atestra_console import index as index_mod
+        evil = gateway_with(); write_segment(self.dir, 'new@pc', evil, evil.segment(1, NOW))      # attacker's key, listed first
+        real = gateway_with(); p = write_segment(self.dir, 'new@pc', real, real.segment(1, NOW))
+        old = index_mod.MAX_TRACKED_FILES
+        try:
+            index_mod.MAX_TRACKED_FILES = 1                     # the second key folder falls past the cutoff
+            ix = self.app.index; ix.refresh(True)
+            self.assertIn('not checked', ix.warning)
+            self.assertEqual([c.machine for c in ix.chains], ['new@pc'])
+            self.assertIsNone(ix.chains[0].approved); self.assertEqual(ix.status(ix.chains[0])[0], 'new key')
+            self.assertEqual(ix.approvals(), {})                # nothing signed
+        finally:
+            index_mod.MAX_TRACKED_FILES = old
+        ix.refresh(True)                                         # complete listing: two keys, so still no automatic approval
+        self.assertEqual(ix.approvals(), {})
+
     def test_too_many_files_never_aborts_the_rebuild(self):
         from atestra_console import index as index_mod
         good = gateway_with(); write_segment(self.dir, 'ok@pc', good, good.segment(1, NOW))
