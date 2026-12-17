@@ -465,7 +465,8 @@ class MainReviewFindings(unittest.TestCase):
     def test_url_password_is_redacted_whole(self):
         for t in ("curl https://bob:'hunter2LEAK secret=xyz'@db.example.com/x", "curl https://bob:'hunter2LEAKsecret=xyz'@db.example.com/x",
                   'curl https://bob:hunter2LEAKsecret=xyz@db.example.com/x', "curl https://bob:'hunter2LEAK secret=xyz@db.example.com/x",
-                  'git clone https://bob:"a LEAK"token=c@host/r', 'psql postgres://bob:LEAK%40x@db/app'):
+                  'git clone https://bob:"a LEAK"token=c@host/r', 'psql postgres://bob:LEAK%40x@db/app',
+                  "DATABASE_URL=postgres://'u':'LEAK secret=x'@h", 'x="https://bob:LEAK secret=q@h"', "curl https://'bob':'LEAK secret=x'@h/x"):
             out = A.redact(t)
             self.assertNotIn('LEAK', out, t); self.assertNotIn('hunter2', out, t)
 

@@ -192,7 +192,7 @@ class Index:
             if not known and len(listed) >= MAX_TRACKED_FILES: skipped += 1; continue
             keys.append(key); listed.add(key); sizes[key] = size
         self.warning = (f'{skipped} backup file(s) were not checked because storage holds more than {MAX_TRACKED_FILES:,}; '
-                        'archive older backups and look for a machine uploading junk') if skipped else None
+                        'no new keys are approved automatically until that is fixed. Archive older backups and look for a machine uploading junk') if skipped else None
         self.listed_sizes = sizes
         for k in [k for k in self.cache if k not in listed]: self._drop(k)
         for k in [k for k in self.unreadable if k not in listed]: self.unreadable.pop(k)
@@ -205,7 +205,9 @@ class Index:
         chains += [Chain(m, fp16, message=f'{n:,} backup files in one folder, more than {MAX_FOLDER_FILES:,}; none were checked') for (m, fp16), n in sorted(crowded.items())]
         # Trust on first use, decided by durable signed approvals for the machine, not by what loaded this time:
         # a machine that has ever had a key approved never gets another key approved automatically.
-        for machine in sorted({c.machine for c in chains}):
+        # Only when the listing was complete: a file left out of a truncated listing could be a competing key for
+        # the same machine, so then every new key waits for an admin.
+        for machine in sorted({c.machine for c in chains}) if not skipped else ():
             if approvals.get(safe(machine)): continue
             mine = [c for c in chains if c.machine == machine]
             if len(mine) == 1 and mine[0].ok:

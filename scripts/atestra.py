@@ -22,7 +22,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-VERSION = '1.4.1'
+VERSION = '1.4.2'
 AUDIENCE = 'atestra-claude-code-v1'
 ASSURANCE = 'software_demo_only'
 CHALLENGE_TTL = 60
@@ -83,7 +83,7 @@ _REDACTIONS = [
 # masked on the original text first.
 _PEM = _REDACTIONS[0][0]
 _URL_USERINFO = re.compile(r'(\b[A-Za-z][\w+.-]*://[^/\s:@\'"]+:)(?:' + _Q.replace('|$', '') + r'|[^@\s\'"/])+@')
-_URL_WORD = re.compile(r'^([A-Za-z][\w+.-]*://[^/:@\s]*:)(.*)@([^@]*)$', re.S)
+_URL_WORD = re.compile(r'^(.*?\b[A-Za-z][\w+.-]*://[^/:@\s]*:)(.*)@([^@]*)$', re.S)   # also after NAME= or --flag=
 
 _OPS = ' \t\r\n;&|()<>`'
 _KEYNAME = re.compile(r'(?i)(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*$')
