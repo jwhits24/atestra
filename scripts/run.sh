@@ -114,6 +114,9 @@ if [ "$MODE" = "pre" ]; then
   kill "$wd" 2>/dev/null
   [ "$rc" -eq 0 ] || ask "the gateway crashed or took longer than ${DEADLINE}s"
   if [ -s "$T" ]; then
+    # Exactly one JSON line from the gateway, nothing printed before it (a stray diagnostic would turn the decision into plain text).
+    [ "$(wc -l < "$T")" -le 1 ] || ask "the gateway returned unreadable output"
+    case "$(head -c 21 "$T")" in '{"hookSpecificOutput"') ;; *) ask "the gateway returned unreadable output" ;; esac
     grep -q '"permissionDecision"' "$T" || ask "the gateway returned unreadable output"
     cat "$T"
   fi

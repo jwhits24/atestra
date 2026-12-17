@@ -150,6 +150,12 @@ class LauncherFailsClosed(unittest.TestCase):
         rc, out = self.run_pre(json.dumps(event('ls')))
         self.assertEqual(rc, 0); self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'ask')
 
+    def test_text_before_decision_asks(self):
+        (self.root / 'scripts' / 'atestra.py').write_text(
+            'print("startup warning")\nprint(\'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "x"}}\')\n')
+        rc, out = self.run_pre(json.dumps(event('ls')))
+        self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'ask')
+
     def test_catastrophic_project_regex_asks(self):
         proj = Path(self.tmp.name) / 'proj' / '.claude'; proj.mkdir(parents=True)
         (proj / 'atestra.json').write_text(json.dumps({'rules': [
@@ -325,3 +331,19 @@ class NoFalseAlarms(Base):
         for c in self.COMMANDS:
             ev = event(c); ev['cwd'] = str(Path(self.home.name) / 'proj')
             self.assertEqual(self.decide(ev), 'defer', c)
+
+
+class VercelReview(Base):
+    """Findings from the automated review on PR #1."""
+    def test_quoted_passwords_fully_redacted(self):
+        for raw, secret in [('mysql --password="a b c" x', 'b c'), ('export TOKEN="long secret words"', 'secret words'),
+                            ("app --token 'two words'", 'words')]:
+            self.assertNotIn(secret, A.redact(raw), raw)
+
+    def test_parent_relative_globs(self):
+        os.environ['CLAUDE_PLUGIN_DATA'] = str(Path(self.home.name) / '.atestra'); A.data_dir()
+        ev = event('rm -rf ../.*'); ev['cwd'] = str(Path(self.home.name) / 'proj')
+        self.assertEqual(self.decide(ev), 'deny')
+        ev = event('cd .. && rm -rf .a*'); ev['cwd'] = str(Path(self.home.name) / 'proj')
+        self.assertEqual(self.decide(ev), 'deny')
+

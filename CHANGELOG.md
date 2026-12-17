@@ -2,7 +2,7 @@
 
 ## 1.0.0 — 2026-12-17
 
-Security hardening release, after an adversarial review of 0.3.0. Three more rounds of fixes followed independent code reviews. 34 new tests cover the findings and check that everyday commands are not blocked (50 tests in total, including 3 MCP end-to-end tests). See docs/VERIFICATION-1.0.md.
+Security hardening release, after an adversarial review of 0.3.0. Three more rounds of fixes followed independent code reviews. 37 new tests cover the findings and check that everyday commands are not blocked (53 tests in total, including 3 MCP end-to-end tests). See docs/VERIFICATION-1.0.md.
 
 - Fail closed: a crash, hang (watchdog at 10 s), malformed hook input or unreadable output now asks the human instead of letting the call through. PreToolUse also sets `"onFailure": "block"` where Claude Code supports it.
 - Built-in guard that can't be edited away: Atestra's data and plugin folders are protected under every spelling (`~`, `$HOME`, relative, any case); its private keys can't be read or grepped; switching Atestra off (`claude plugin disable`, settings edits, `disableAllHooks`) needs your approval.

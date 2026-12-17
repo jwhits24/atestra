@@ -6,7 +6,7 @@ Date: 2026-12-17. Scope: the Claude Code plugin in this repository (hook gateway
 
 | Check | Result |
 | :- | :- |
-| Unit and adversarial tests (`tests/`) | 47 pass |
+| Unit and adversarial tests (`tests/`) | 50 pass |
 | MCP end-to-end tests (`server/tests/`), separate gateway and mock service over mutual TLS | 3 pass |
 | `claude plugin validate .` on Claude Code 2.1.144 and 2.1.351 | Pass on both |
 | Install from a local marketplace on 2.1.144 and 2.1.351 | Installs and enables on both |
@@ -20,7 +20,7 @@ Full output: [tests/TEST_RESULTS.txt](../tests/TEST_RESULTS.txt).
 ## How the review ran
 
 1. An adversarial pass wrote 16 attack tests against 0.3.0. 13 failed, meaning the attack worked.
-2. Each was fixed, then three rounds of independent code review read the fixes looking for bypasses and regressions. They found 20 more issues, all fixed with tests.
+2. Each was fixed, then three rounds of independent code review read the fixes looking for bypasses and regressions. They found 20 more issues, and the automated review on PR #1 found 3 more (quoted passwords, `../` wildcards, stray output before the decision). All are fixed with tests.
 3. A regression test checks that everyday developer commands (`npm install`, `rm -rf node_modules`, `du -sh ~/*` and others) are not blocked.
 
 ## Findings fixed

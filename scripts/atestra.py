@@ -62,8 +62,8 @@ def verify(public, payload, signature):
 _REDACTIONS = [
     (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)', re.S), '[REDACTED PRIVATE KEY]'),
     (re.compile(r'(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{8,}'), r'\1 [REDACTED]'),
-    (re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*["\']?)[^\s"\'&;|]{4,}'), r'\1[REDACTED]'),
-    (re.compile(r'(?i)(--(?:password|token|api-key|secret)[= ]\s*)\S+'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*)(?:"[^"]*"|\'[^\']*\'|[^\s"\'&;|]{4,})'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)(--(?:password|token|api-key|secret)[= ]\s*)(?:"[^"]*"|\'[^\']*\'|\S+)'), r'\1[REDACTED]'),
     (re.compile(r'\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,}|glpat-[\w-]{20,}|AIza[\w-]{30,})'), '[REDACTED]'),
     (re.compile(r'(://[^/\s:@]+:)[^@\s]+@'), r'\1[REDACTED]@'),
     (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)"[^":]*:)[^"]*'), r'\1[REDACTED]'),
@@ -244,8 +244,8 @@ def _glob_names(command, targets, cwd=None):
             nxt = tokens[i + 1]
             for h in ('${home}', '$home', '~'):
                 if nxt == h or nxt.startswith(h + '/'): nxt = next(iter(homes)) + nxt[len(h):]
-            if nxt.startswith('/'): bases.add(nxt.rstrip('/'))
-            elif bases: bases |= {b + '/' + nxt.rstrip('/') for b in list(bases)}
+            if nxt.startswith('/'): bases.add(os.path.normpath(nxt))
+            elif bases: bases |= {os.path.normpath(b + '/' + nxt) for b in list(bases)}
     verdict = None
     for tok in tokens:
         if not re.search(r'[*?\[]', tok): continue
@@ -255,7 +255,7 @@ def _glob_names(command, targets, cwd=None):
         if not variants:
             variants = {tok} if tok.startswith('/') else {b + '/' + tok for b in bases}
         for v in variants:
-            psegs = [x for x in v.split('/') if x and x != '.']
+            psegs = [x for x in os.path.normpath(v).split('/') if x and x != '.']   # resolve ../ like the shell
             for target in targets:
                 tsegs = [x for x in target.split('/') if x]
                 n = min(len(psegs), len(tsegs))
