@@ -139,6 +139,35 @@ DEFAULT_POLICY = {
     ],
 }
 
+# An organisation policy, installed by an administrator (for example by MDM) in a folder users can't
+# write, applies on top of the user's policy. It can only tighten: its rules come first, its kill switch
+# wins, and the lower call cap applies. See admin/README.md.
+ORG_POLICY_PATHS = ['/Library/Application Support/Atestra/policy.json', '/etc/atestra/policy.json']
+
+def org_policy_path():
+    # A file an administrator installed always wins; the environment override is only for machines
+    # without one (testing, or a user trying out a template), so a user can't swap the admin's policy out.
+    for c in ORG_POLICY_PATHS:
+        if Path(c).exists(): return Path(c)
+    override = os.environ.get('ATESTRA_ORG_POLICY')
+    return Path(override) if override else None
+
+def merge_org_policy(policy):
+    path = org_policy_path()
+    if not path or not path.exists(): return policy
+    try:
+        org = json.loads(path.read_text())
+        if not isinstance(org, dict) or not isinstance(org.get('rules', []), list): raise ValueError('not a policy object')
+    except (ValueError, OSError) as e:
+        # A broken organisation policy must not silently fall back to the user's own: ask about everything.
+        return {**policy, '_org_error': f'organisation policy {path} could not be read ({type(e).__name__})'}
+    rules = [r for r in org.get('rules', []) if isinstance(r, dict) and r.get('decision') in ('deny', 'ask')]
+    caps = [c for c in (policy.get('max_calls_per_session'), org.get('max_calls_per_session')) if isinstance(c, int)]
+    return {**policy, 'rules': rules + policy.get('rules', []),
+            'revoked': bool(policy.get('revoked')) or bool(org.get('revoked')),
+            'max_calls_per_session': min(caps) if caps else None,
+            '_org_policy': str(path), '_org_policy_sha256': sha256_hex(path.read_bytes())}
+
 def load_policy(d):
     p = d / 'policy.json'
     if not p.exists():
@@ -154,7 +183,7 @@ def load_policy(d):
             policy = {**policy, 'rules': rules + policy.get('rules', [])}
         except (ValueError, OSError):
             pass
-    return policy
+    return merge_org_policy(policy)
 
 class Store:
     def __init__(self, d):
@@ -176,9 +205,9 @@ class Store:
 # away from Atestra's keys, receipts and code, and stop it from switching Atestra off. They match
 # text, so they are a guardrail against mistakes and casual tampering, not an isolation boundary.
 READ_ONLY_TOOLS = {'Read', 'Glob', 'LS', 'NotebookRead'}
-_CONFIG_PATH = re.compile(r'(?i)(?:^|/)(?:\.claude/settings(?:\.local)?\.json|\.claude\.json|\.claude/atestra\.json|managed-settings\.json)$')
+_CONFIG_PATH = re.compile(r'(?i)(?:^|/)(?:\.claude/settings(?:\.local)?\.json|\.claude\.json|\.claude/atestra\.json|managed-settings\.json|atestra/policy\.json)$')
 _CONFIG_SHELL = re.compile(r'(?i)(disableAllHooks|enabledPlugins|allowManagedHooksOnly|\.claude/settings[\w.-]*\.json|\.claude\.json\b'
-                           r'|\.claude/atestra\.json|\bclaude\s+plugins?\s+(?:disable|uninstall|remove|rm|marketplace\s+remove)\b|\.claude/plugins\b)')
+                           r'|\.claude/atestra\.json|application support/atestra|/etc/atestra\b|ATESTRA_ORG_POLICY|\bclaude\s+plugins?\s+(?:disable|uninstall|remove|rm|marketplace\s+remove)\b|\.claude/plugins\b)')
 _KEY_FILE = re.compile(r'(?i)\.(?:pem|key)\b|/(?:pki|agents)(?:/|"|$)')
 
 def protected_spellings(d):
@@ -238,14 +267,17 @@ def _glob_names(command, targets, cwd=None):
         if new == text: break
         text = new
     tokens = [t for t in re.split(r'[\s;&|<>(){}=,:`]+', text) if t]
-    bases = {(cwd or '').rstrip('/').lower()} if cwd else set()
-    for i, t in enumerate(tokens):  # follow simple `cd DIR` so relative globs resolve where they will run
+    cur = os.path.normpath(cwd).lower() if cwd else None
+    bases = {cur} if cur else set()
+    for i, t in enumerate(tokens[:4096]):  # follow `cd DIR` in order (linear: one current dir, as the shell has)
         if t == 'cd' and i + 1 < len(tokens):
             nxt = tokens[i + 1]
             for h in ('${home}', '$home', '~'):
                 if nxt == h or nxt.startswith(h + '/'): nxt = next(iter(homes)) + nxt[len(h):]
-            if nxt.startswith('/'): bases.add(os.path.normpath(nxt))
-            elif bases: bases |= {os.path.normpath(b + '/' + nxt) for b in list(bases)}
+            if nxt.startswith('/'): cur = os.path.normpath(nxt)
+            elif cur: cur = os.path.normpath(cur + '/' + nxt)
+            else: continue
+            bases.add(cur)
     verdict = None
     for tok in tokens:
         if not re.search(r'[*?\[]', tok): continue
@@ -328,6 +360,7 @@ class Gateway:
         tool, args = action['tool'], action['tool_input']
         reasons_deny, reasons_ask = guard(tool, args, Path(data_dir_str), action.get('cwd'))
         if self.policy.get('revoked'): reasons_deny.append('agent revoked by policy kill switch')
+        if self.policy.get('_org_error'): reasons_ask.append(self.policy['_org_error'])
         blob = json.dumps(args)
         for i, rule in enumerate(self.policy.get('rules', []), 1):
             try:
@@ -563,7 +596,11 @@ def cmd_verify_export(args):
 
 def cmd_policy(args):
     d = data_dir(); load_policy(d)
+    merged = load_policy(d)
     print(f'Policy file: {d / "policy.json"}')
+    org = org_policy_path()
+    if org and org.exists():
+        print(f'Organisation policy (applies on top, can only tighten): {org}' + (f"  ERROR: {merged['_org_error']}" if merged.get('_org_error') else ''))
     print(f'Project additions (deny/ask only): .claude/atestra.json\n')
     print((d / 'policy.json').read_text())
 
@@ -592,7 +629,7 @@ def cmd_status_json(args):
             a = b['request']['action']
             recent.append({'seq': b['seq'], 'decision': b['decision'], 'tool': a['tool'], 'summary': one_line(a.get('summary', ''))[:80],
                            'reasons': b['reasons']})
-    print(json.dumps({'version': VERSION, 'on': not gw.policy.get('revoked'), 'chain_valid': ok, 'receipts': len(rs),
+    print(json.dumps({'version': VERSION, 'on': not gw.policy.get('revoked'), 'org_policy': gw.policy.get('_org_policy'), 'chain_valid': ok, 'receipts': len(rs),
                       'session_counts': counts, 'recent': recent, 'policy_sha256': sha256_hex(canonical(gw.policy))[:12],
                       'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE}))
 

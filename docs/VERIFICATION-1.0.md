@@ -6,7 +6,7 @@ Date: 2026-12-17. Scope: the Claude Code plugin in this repository (hook gateway
 
 | Check | Result |
 | :- | :- |
-| Unit and adversarial tests (`tests/`) | 50 pass |
+| Unit and adversarial tests (`tests/`) | 57 pass |
 | MCP end-to-end tests (`server/tests/`), separate gateway and mock service over mutual TLS | 3 pass |
 | `claude plugin validate .` on Claude Code 2.1.144 and 2.1.351 | Pass on both |
 | Install from a local marketplace on 2.1.144 and 2.1.351 | Installs and enables on both |
@@ -42,6 +42,9 @@ Full output: [tests/TEST_RESULTS.txt](../tests/TEST_RESULTS.txt).
 | 1.0 fix, round 2: hook input (with secrets) was written to a temp file | Medium | Piped straight to Python |
 | 1.0 fix, round 2: upgrades kept the old unpinned venv | Medium | Venv checked against the pins and repaired or rebuilt |
 | 1.0 fix, rounds 3 and 4: the first wildcard check blocked ordinary commands and missed short or relative globs | Medium | Rewritten to follow the shell's rules (`cd`, braces, dot-files) |
+| Vercel security scan: launcher start-up probes imported Python modules from the project folder (code execution when a session starts in a hostile repo) | High | Launcher runs from `/` with `python -I`; test plants modules and checks none run |
+| Vercel security scan: many relative `cd` steps made path checking exponential | Medium | One working folder tracked; test checks 60 relative `cd` steps finish quickly |
+| 1.0 review: `ATESTRA_ORG_POLICY` could replace an admin-installed org policy | Medium | Installed file always wins |
 
 ## Known limits (not fixed in 1.0)
 

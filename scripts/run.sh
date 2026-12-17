@@ -24,6 +24,11 @@ fi
 DATA="${CLAUDE_PLUGIN_DATA:-$HOME/.atestra}"
 export CLAUDE_PLUGIN_DATA="$DATA"
 VENV="$DATA/venv"
+# Never run Python from the user's project folder: `python -c` and `-m` import from the current
+# directory, so a repository could plant a module (cryptography.py, encodings/...) that runs on our
+# probes. Remember the project, move somewhere neutral, and run every Python isolated (-I).
+: "${CLAUDE_PROJECT_DIR:=$(pwd)}"; export CLAUDE_PROJECT_DIR
+cd / || exit 0
 MCP_SPEC="mcp==2.3.0"
 CRYPTO_SPEC="cryptography==51.0.1"
 
@@ -35,19 +40,19 @@ ask() {  # never silently allow: if Atestra can't run, the human decides
 }
 
 # A system python3 is used if it has a reasonably recent cryptography (42+); Atestra's own venv must match the pins exactly.
-ok_python() { "$1" -c 'import sys, cryptography; sys.exit(0 if sys.version_info >= (3,9) and int(cryptography.__version__.split(".")[0]) >= 42 else 1)' >/dev/null 2>&1; }
-ok_mcp() { "$1" -c 'import sys, cryptography, mcp.server.mcpserver; sys.exit(0 if sys.version_info >= (3,10) and int(cryptography.__version__.split(".")[0]) >= 42 else 1)' >/dev/null 2>&1; }
-pinned() { "$1" -c 'import sys, cryptography; from importlib.metadata import version as v; sys.exit(0 if v("cryptography") == sys.argv[1] and (sys.argv[2] == "-" or v("mcp") == sys.argv[2]) else 1)' "${CRYPTO_SPEC#*==}" "${2:--}" >/dev/null 2>&1; }
+ok_python() { "$1" -I -c 'import sys, cryptography; sys.exit(0 if sys.version_info >= (3,9) and int(cryptography.__version__.split(".")[0]) >= 42 else 1)' >/dev/null 2>&1; }
+ok_mcp() { "$1" -I -c 'import sys, cryptography, mcp.server.mcpserver; sys.exit(0 if sys.version_info >= (3,10) and int(cryptography.__version__.split(".")[0]) >= 42 else 1)' >/dev/null 2>&1; }
+pinned() { "$1" -I -c 'import sys, cryptography; from importlib.metadata import version as v; sys.exit(0 if v("cryptography") == sys.argv[1] and (sys.argv[2] == "-" or v("mcp") == sys.argv[2]) else 1)' "${CRYPTO_SPEC#*==}" "${2:--}" >/dev/null 2>&1; }
 
 install_venv() {
   if ! ok_python "$VENV/bin/python"; then   # missing or broken (e.g. the system Python moved): rebuild from scratch
-    python3 -m venv --clear "$VENV" >/dev/null 2>&1 \
-      && "$VENV/bin/python" -m pip install -q --disable-pip-version-check "$CRYPTO_SPEC" >/dev/null 2>&1 || return 1
+    python3 -I -m venv --clear "$VENV" >/dev/null 2>&1 \
+      && "$VENV/bin/python" -I -m pip install -q --disable-pip-version-check "$CRYPTO_SPEC" >/dev/null 2>&1 || return 1
   elif ! pinned "$VENV/bin/python"; then      # working but not on the pinned version (e.g. after an upgrade)
-    "$VENV/bin/python" -m pip install -q --disable-pip-version-check "$CRYPTO_SPEC" >/dev/null 2>&1 || return 1
+    "$VENV/bin/python" -I -m pip install -q --disable-pip-version-check "$CRYPTO_SPEC" >/dev/null 2>&1 || return 1
   fi
   { ok_mcp "$VENV/bin/python" && pinned "$VENV/bin/python" "${MCP_SPEC#*==}"; } \
-    || "$VENV/bin/python" -m pip install -q --disable-pip-version-check "$MCP_SPEC" >/dev/null 2>&1 || return 2
+    || "$VENV/bin/python" -I -m pip install -q --disable-pip-version-check "$MCP_SPEC" >/dev/null 2>&1 || return 2
   return 0
 }
 
@@ -73,7 +78,7 @@ if [ "$MODE" = "mcp" ]; then
   fi
   [ -n "$MPY" ] || { echo "Atestra MCP server: needs Python 3.10+ with the packages cryptography and $MCP_SPEC, and installing them into $VENV failed. Run /atestra:status for details." >&2; exit 1; }
   export CLAUDE_PLUGIN_DATA="$DATA"
-  exec "$MPY" "$ROOT/server/atestra_mcp.py"
+  exec "$MPY" -I "$ROOT/server/atestra_mcp.py"
 fi
 
 PY=""
@@ -105,7 +110,7 @@ if [ "$MODE" = "pre" ]; then
   trap 'rm -f "$T"' EXIT
   trap 'rm -f "$T"; exit 0' HUP INT TERM
   exec 3<&0   # background jobs get /dev/null as stdin, so hand the hook input over on fd 3
-  "$PY" "$ROOT/scripts/atestra.py" pre <&3 > "$T" 2>/dev/null &
+  "$PY" -I "$ROOT/scripts/atestra.py" pre <&3 > "$T" 2>/dev/null &
   pid=$!
   exec 3<&-
   ( sleep "$DEADLINE"; kill -9 "$pid" ) >/dev/null 2>&1 &
@@ -123,10 +128,10 @@ if [ "$MODE" = "pre" ]; then
   exit 0
 fi
 if [ "$MODE" = "post" ] || [ "$MODE" = "post-failure" ] || [ "$MODE" = "denied" ]; then
-  exec "$PY" "$ROOT/scripts/atestra.py" "$@"
+  exec "$PY" -I "$ROOT/scripts/atestra.py" "$@"
 fi
 if [ "$MODE" = "status" ]; then
   echo "Python: $PY"
   if { [ -x "$VENV/bin/python" ] && ok_mcp "$VENV/bin/python"; } || ok_mcp python3; then echo "MCP tools: ready"; else echo "MCP tools: unavailable ($MCP_SPEC not installed)"; fi
 fi
-exec "$PY" "$ROOT/scripts/atestra.py" "$@"
+exec "$PY" -I "$ROOT/scripts/atestra.py" "$@"

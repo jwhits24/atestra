@@ -1,0 +1,32 @@
+{
+  "_comment": "Atestra recommended organisation policy. Install read-only for users at /Library/Application Support/Atestra/policy.json (macOS) or /etc/atestra/policy.json (Linux). It adds to each user's own policy and can only tighten it. Rules: 'tools' is a regex on the tool name, 'field' a key of the tool input, 'match' a regex. Decisions are deny or ask; Atestra never auto-approves.",
+  "version": "2026-12-17.1",
+  "revoked": false,
+  "max_calls_per_session": 1000,
+  "rules": [
+    {"tools": "^Bash$", "field": "command", "match": "(?i)\\b(setenforce\\s+0|ufw\\s+disable|spctl\\s+--master-disable|csrutil\\s+disable|systemctl\\s+(stop|disable)\\s+\\S*(firewall|auditd|falcon|crowdstrike|defender|sentinel)|launchctl\\s+(unload|bootout)\\s+\\S*(falcon|crowdstrike|defender|sentinel|jamf))",
+     "decision": "deny", "reason": "turns off a security control on this machine"},
+    {"tools": "^Bash$", "field": "command", "match": "(?i)\\b(history\\s+-c|unset\\s+HISTFILE|shred\\s+\\S*(\\.log|history))",
+     "decision": "deny", "reason": "erases shell history or logs"},
+    {"tools": "^Bash$", "field": "command", "match": "(^|[;&|]\\s*|\\s)sudo\\s",
+     "decision": "ask", "reason": "runs a command as administrator"},
+    {"tools": "^Bash$", "field": "command", "match": "\\bcurl\\b[^|;&]*\\s(-d|--data(-binary|-raw|-urlencode)?|-F|--form|-T|--upload-file)\\s*(?:[\\w.-]+=)?@",
+     "decision": "ask", "reason": "uploads a local file to a remote server"},
+    {"tools": "^Bash$", "field": "command", "match": "\\b(scp|rsync|sftp)\\b[^|;&]*\\s[\\w.-]+@?[\\w.-]+:",
+     "decision": "ask", "reason": "copies files to or from another machine"},
+    {"tools": "^Bash$", "field": "command", "match": "\\b(nc|ncat|netcat|socat)\\b",
+     "decision": "ask", "reason": "opens a raw network connection"},
+    {"tools": "^Bash$", "field": "command", "match": "\\bdocker\\s+run\\b[^|;&]*(--privileged|-v\\s+/:/|--pid[= ]host|--net(work)?[= ]host)",
+     "decision": "ask", "reason": "runs a container with access to the host"},
+    {"tools": "^Bash$", "field": "command", "match": "\\bchmod\\s+(-R\\s+)?0?777\\b",
+     "decision": "ask", "reason": "makes files writable by everyone"},
+    {"tools": "^Bash$", "field": "command", "match": "(?i)\\b(drop\\s+(table|database|schema)|truncate\\s+table)\\b",
+     "decision": "ask", "reason": "deletes database tables or data"},
+    {"tools": "^Bash$", "field": "command", "match": "\\bgit\\s+(reset\\s+--hard|clean\\s+-[a-z]*f[a-z]*d|clean\\s+-[a-z]*d[a-z]*f|filter-branch|filter-repo)\\b",
+     "decision": "ask", "reason": "discards local work or rewrites git history"},
+    {"tools": "^Bash$", "field": "command", "match": "\\b(aws\\s+\\S+\\s+(delete|terminate|remove)|gcloud\\s+.*\\s(delete|remove)\\b|az\\s+.*\\s(delete|remove)\\b)",
+     "decision": "ask", "reason": "deletes cloud resources"},
+    {"tools": "^mcp__(?!plugin_atestra_)", "match": ".",
+     "decision": "ask", "reason": "calls a tool on an outside MCP server"}
+  ]
+}

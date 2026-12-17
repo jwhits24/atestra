@@ -30,4 +30,5 @@ It does not defend against a person or program that already has full control of 
 - **Interactive refusals.** When you reject a call at Claude Code's own permission prompt, Claude Code runs no hook, so that decision has no closing receipt. `/atestra:audit` marks such calls "no result". Auto mode refusals are closed with REFUSED_BY_CLAUDE_CODE.
 - **Timeouts on old Claude Code.** On versions without `onFailure`, a hook killed by Claude Code's own 15-second timeout lets the call through. Atestra's watchdog answers at 10 seconds to stay ahead of that, but a machine that is too overloaded to run the watchdog could still miss it. Use a current Claude Code.
 - **Software keys only** (`software_demo_only`, `software_persistent_key`). There is no TPM or remote attestation in this release, and nothing here claims hardware assurance.
+- **Organisation policy is protected by file permissions, not a signature.** Install it root-owned (see [admin/README.md](admin/README.md)).
 - **Users can turn it off.** Without managed settings, a user can disable the plugin or all hooks. Organisations should deploy it through managed settings (README, "Rolling it out to a team").
