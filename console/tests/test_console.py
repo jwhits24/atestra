@@ -368,6 +368,31 @@ class FindingTests(unittest.TestCase):
         st = {c.machine: self.app.index.status(c)[0] for c in self.app.index.chains}
         self.assertEqual(st, {'ok@pc': 'ok', 'bad@pc': 'broken'})
 
+    def test_self_signed_odd_receipts_do_not_stop_refresh(self):
+        good = gateway_with(); write_segment(self.dir, 'ok@pc', good, good.segment(1, NOW))
+        evil = FakeGateway()
+        for body in ({'kind': ['x'], 'request': 'str', 'timestamp': 'soon', 'reasons': 5},
+                     {'kind': 'decision', 'request': {'action': ['a']}, 'timestamp': 1.5, 'decision': {'x': 1}},
+                     {'timestamp': True, 'reasons': [{'deep': [1, 2]}], 'error': ['e']}):
+            evil.append(body)
+        write_segment(self.dir, 'evil@pc', evil, evil.segment(1, NOW))
+        self.app.index.refresh(True)
+        self.assertIsNone(self.app.index.error)
+        self.assertEqual({c.machine for c in self.app.index.chains if c.ok}, {'ok@pc', 'evil@pc'})
+        for p in ('/', '/audit', '/audit.csv', '/machines'): self.assertTrue(self.get(p)[0].startswith('200'), p)
+
+    def test_memory_budget_and_unsigned_files_are_not_cached(self):
+        a = gateway_with(); write_segment(self.dir, 'a@pc', a, a.segment(1, NOW))
+        junk = Path(self.dir) / 'atestra' / 'j@pc' / ('b' * 16) / '2026' / '01'; junk.mkdir(parents=True)
+        (junk / 'receipts-000000001-000000001-20260101T000000Z.json.gz').write_bytes(gzip.compress(json.dumps({'receipts': ['x' * 100000]}).encode()))
+        ix = self.app.index; ix.refresh(True)
+        self.assertEqual(len(ix.cache), 1)                       # the unsigned file is not held in memory
+        big = gateway_with(40); write_segment(self.dir, 'big@pc', big, big.segment(1, NOW))
+        ix.budget = sum(ix.sizes.values()) + 100                  # too small for the next machine
+        ix.refresh(True)
+        st = {c.machine: ix.status(c) for c in ix.chains}
+        self.assertEqual(st['a@pc'][0], 'ok'); self.assertEqual(st['big@pc'][0], 'broken'); self.assertIn('budget', st['big@pc'][1])
+
     def test_csv_neutralises_padded_formulas_in_every_field(self):
         gw = gateway_with(); gw.call(NOW, ' =cmd|"/c calc"!A1', '\t@SUM(1)', 'DENIED', ('-2+3',), session='+x')
         write_segment(self.dir, '=evil@pc', gw, gw.segment(1, NOW))
