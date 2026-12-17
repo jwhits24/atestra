@@ -9,9 +9,8 @@ Endpoints (JSON over HTTPS, TLS 1.3, client certificate required):
   GET  /v1/health                                      -> {"ok": true}
 An agent certificate (CN "agent:<id>") may only request challenges and authorizations for that same <id>.
 """
-import argparse, hashlib, json, sys
-from pathlib import Path
-import pki, schema, tlsserver
+import argparse, hashlib, sys
+import schema, tlsserver
 from admin import Workspace
 from gateway import AuthorizationError, RateLimited, canonical
 

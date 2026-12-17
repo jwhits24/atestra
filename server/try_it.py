@@ -6,7 +6,7 @@ Starts the gateway and the mock procurement service in a throwaway workspace, la
 atestra_mcp.py over stdio, makes allowed and disallowed tool calls, then tries to bypass the
 gateway and replay a signed request, and finally verifies the receipt chain. Mock only.
 """
-import asyncio, json, os, sys, tempfile
+import asyncio, json, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent

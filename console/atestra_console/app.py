@@ -306,7 +306,7 @@ class Console:
         return Response(self.console_store.get(key), ctype='application/json', headers=[('Content-Disposition', 'attachment; filename="policy.json"')])
 
     def evidence(self, user, role, **_):
-        body = f'''<p>One zip with everything an auditor needs, checkable offline without this console:</p>
+        body = '''<p>One zip with everything an auditor needs, checkable offline without this console:</p>
 <ul><li>Every machine's backup files as uploaded, and whether each verifies as one unbroken signed chain</li>
 <li>Every published organisation policy with its signature</li><li>Admin activity in this console</li>
 <li>A control index for ISO/IEC 42001 and the EU AI Act, with instructions to verify</li></ul>

@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
 from atestra_console import auth as A
 from atestra_console.app import Console
-from atestra_console.crypto import canonical, raw_to_der
+from atestra_console.crypto import raw_to_der
 from atestra_console.demo import FakeGateway, seed, write_segment
 from atestra_console.index import Index
 from atestra_console.policy import SIG_KEY, check, sign, verify_signed
@@ -42,7 +42,7 @@ class VerifyTests(unittest.TestCase):
         self.assertFalse(verify_segments([s])[0])
 
     def test_missing_segment_is_caught(self):
-        gw = gateway_with(); s1 = gw.segment(1, NOW); n = len(gw.receipts)
+        gw = gateway_with(); s1 = gw.segment(1, NOW)
         gw.call(NOW, 'Read', 'x', 'ALLOWED'); m = len(gw.receipts)
         gw.call(NOW, 'Read', 'y', 'ALLOWED'); s3 = gw.segment(m + 1, NOW)
         ok, msg, _, _ = verify_segments([s1, s3])

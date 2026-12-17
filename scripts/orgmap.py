@@ -23,7 +23,7 @@ highest-ranked configuration, so roles are ranked most restrictive first. Each c
 installs Atestra, sets ATESTRA_ROLE (so Atestra adds the role's rules and records the role in every
 receipt), and carries the role's Claude Code permission rules, which users cannot override.
 """
-import csv, json, os, re, sys
+import csv, json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
