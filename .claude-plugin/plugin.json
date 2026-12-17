@@ -8,6 +8,11 @@
     "url": "https://atestra.io"
   },
   "homepage": "https://atestra.io",
+  "repository": "https://github.com/jwhits24/atestra",
+  "documentationUrl": "https://github.com/jwhits24/atestra#readme",
+  "supportUrl": "https://github.com/jwhits24/atestra/issues",
+  "privacyPolicyUrl": "https://github.com/jwhits24/atestra/blob/main/PRIVACY.md",
+  "icon": "./.claude-plugin/icon.png",
   "license": "Apache-2.0",
   "keywords": [
     "security",
@@ -16,6 +21,20 @@
     "policy",
     "agents"
   ],
+  "network": {
+    "hosts": [
+      "pypi.org",
+      "files.pythonhosted.org",
+      "*.amazonaws.com",
+      "storage.googleapis.com",
+      "*.r2.cloudflarestorage.com",
+      "*.backblazeb2.com",
+      "*.wasabisys.com",
+      "*.digitaloceanspaces.com",
+      "*.blob.core.windows.net",
+      "hooks.slack.com"
+    ]
+  },
   "userConfig": {
     "report_email_to": {
       "type": "string",
