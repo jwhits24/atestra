@@ -318,6 +318,30 @@ class Reports(Base):
         self.assertEqual(len(SMTPHandler.messages), 1)
         self.assertIn('rm -rf ~', SMTPHandler.messages[0]['data'])
 
+    def test_failed_email_keeps_attachment_cursor(self):   # Vercel finding 17
+        good = self.email_cfg(attach_segment=True)
+        bad = dict(good, port=1)
+        self.configure({'email': bad})
+        self.calls('ls', 'pwd')
+        D.deliver(self.d, force_report=True)               # fails: nothing sent
+        self.assertNotIn('next_seq', D.load_state(self.d).get('report', {}))
+        self.configure({'email': good})
+        st = D.load_state(self.d); st['last_forced'] = 0; D._write_private(self.d / D.STATE, st)
+        D.deliver(self.d, force_report=True)
+        raw = SMTPHandler.messages[-1]['raw']
+        m = email.message_from_bytes(raw, policy=email.policy.default)
+        seg = json.loads(gzip.decompress([p for p in m.iter_attachments() if p.get_filename() == 'atestra-receipts.json.gz'][0].get_content()))
+        self.assertEqual(seg['from_seq'], 1)
+        self.assertTrue(D.verify_segment(seg)[0])
+
+    def test_on_demand_sends_are_rate_limited(self):   # Vercel finding 16
+        self.configure({'email': self.email_cfg()})
+        self.calls('ls')
+        D.deliver(self.d, force_report=True)
+        r = D.deliver(self.d, force_report=True)
+        self.assertEqual(len(SMTPHandler.messages), 1)
+        self.assertIn('less than 5 minutes ago', r[0][2])
+
     def test_failed_email_is_recorded_without_password(self):
         cfg = self.email_cfg(); cfg['port'] = 1   # nothing listens there
         self.configure({'email': cfg}, {'email': {'password': SECRET}})
@@ -400,10 +424,39 @@ class Guard(Base):
     def test_skill_commands(self):
         run = f'sh "{ROOT}/scripts/run.sh"'
         self.assertEqual(self.decide(event(f'{run} delivery-status --data "{self.d}"', tid='h')), 'defer')
-        self.assertEqual(self.decide(event(f'{run} delivery-request --data "{self.d}"', tid='i')), 'defer')
+        self.assertEqual(self.decide(event(f'{run} delivery-request --data "{self.d}"', tid='i')), 'ask')   # Vercel finding 16
         self.assertEqual(self.decide(event(f'{run} delivery-now', tid='j')), 'ask')
         self.assertEqual(self.decide(event(f'{run} delivery-setup', tid='k')), 'deny')
         self.assertEqual(self.decide(event(f'{run} delivery-status; cat {self.d}/delivery-secrets.json', tid='l')), 'deny')
+
+    def grep(self, path=None, cwd='/w', tid='g'):
+        ev = {'session_id': 's', 'tool_use_id': tid, 'tool_name': 'Grep', 'tool_input': {'pattern': 'secret', **({'path': path} if path else {})}, 'cwd': cwd}
+        return self.decide(ev)
+
+    def test_recursive_search_above_credentials_asks(self):   # Vercel finding 13
+        home = self.home.name
+        self.assertEqual(self.grep(home, tid='g1'), 'ask')
+        self.assertEqual(self.grep(home + '/.claude/plugins', tid='g2'), 'ask')
+        self.assertEqual(self.grep(None, cwd=home, tid='g3'), 'ask')
+        self.assertEqual(self.grep(home + '/work/app', tid='g4'), 'defer')
+        for i, c in enumerate(['grep -r secret_access_key ~', 'grep -R password $HOME/.claude', 'cd ~ && rg webhook_url',
+                               'cd ~/.claude && grep -rn sas_token .', 'tar czf /tmp/x.tgz ~/.claude', 'find ~ -name "*.json" -exec cat {} +']):
+            self.assertEqual(self.decide(event(c, tid=f'r{i}')), 'ask', c)
+        for i, c in enumerate(['grep -rn TODO src/', 'rg foo ./src', 'find . -name "*.py"', 'grep secret README.md']):
+            self.assertEqual(self.decide({**event(c, tid=f'n{i}'), 'cwd': home + '/work/app'}), 'defer', c)
+
+    def test_credential_store_by_bare_name_or_wildcard(self):   # Vercel finding 18
+        for i, c in enumerate(['cd ~/.claude && cat .credentials.json', 'cd ~/.claude; cat .cred*', 'cat ~/.claude/.cred*.json',
+                               'cat ~/.claude/.credentials.j?on', 'cd ~/.claude && cat ".credent""ials.json"']):
+            self.assertEqual(self.decide(event(c, tid=f'c{i}')), 'deny', c)
+        self.assertEqual(self.decide({'session_id': 's', 'tool_use_id': 'cr', 'tool_name': 'Read', 'tool_input': {'file_path': '.credentials.json'},
+                                      'cwd': self.home.name + '/.claude'}), 'deny')
+
+    def test_managed_settings_by_wildcard_asks(self):   # Vercel finding 15
+        os.environ['CLAUDE_PLUGIN_OPTION_BACKUP_TYPE'] = 's3'
+        for i, c in enumerate(['cat /etc/claude-code/*.json', 'cat "/Library/Application Support/ClaudeCode/"m*', 'cd /etc/claude-code && cat *',
+                               'grep -r backup_secret /etc', 'cat /etc/claude-code/managed-settings.d/*']):
+            self.assertEqual(self.decide(event(c, tid=f'm{i}')), 'ask', c)
 
     def test_setup_refuses_without_a_terminal(self):
         p = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'atestra.py'), 'delivery-setup'], input='', capture_output=True, text=True,

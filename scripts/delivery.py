@@ -48,6 +48,7 @@ STATE = 'delivery-state.json'
 REQUEST = '.delivery-request'
 SEGMENT_FORMAT = 'atestra-segment-v1'
 TIMEOUT = 30
+FORCE_GAP = 300   # seconds between on-demand sends
 MAX_ERROR = 300
 NAME_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,39}$')
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1'}
@@ -505,11 +506,12 @@ def run_report(gw, cfg, sec, state, force=False):
         try:
             if ch == 'email':
                 atts = [('atestra-checkpoint.json', json.dumps(signed, indent=1).encode(), 'application/json')]
+                seg = None
                 if email.get('attach_segment'):
                     seg = make_segment(gw, max(1, int(st.get('next_seq', 1))))
                     atts.append(('atestra-receipts.json.gz', gzip.compress(json.dumps(seg).encode(), mtime=0), 'application/gzip'))
-                    st['next_seq'] = seg['from_seq'] + seg['count']
                 send_email(email, sec.get('email') or {}, subject, text, atts)
+                if seg: st['next_seq'] = seg['from_seq'] + seg['count']   # only once the mail with them went out
                 what = f"report emailed to {len(_list(email['to']))} recipient(s)"
             else:
                 post_slack(sec, slack_text)
@@ -590,6 +592,12 @@ def deliver(d, force_backup=False, force_report=False, env=None):
         if not got:
             marker.touch(); return [('lock', True, 'another delivery is running; it will pick this up')]
         gw = A.Gateway(d); state = load_state(d); out = []
+        if force_backup or force_report:   # an on-demand send at most every few minutes, so repeated requests can't flood anyone
+            if time.time() - state.get('last_forced', 0) < FORCE_GAP:
+                force_backup = force_report = False
+                out.append(('request', True, f'a send was requested less than {FORCE_GAP // 60} minutes ago; following the normal schedule'))
+            else:
+                state['last_forced'] = int(time.time())
         try:
             try: req.unlink()
             except FileNotFoundError: pass
