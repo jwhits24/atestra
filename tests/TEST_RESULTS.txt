@@ -94,3 +94,30 @@ run.sh syntax OK (dash)
 run.sh syntax OK (bash)
 claude 2.1.144 (Claude Code): Validation passed
 claude 2.1.351 (Claude Code): Validation passed
+
+== Log delivery tests (2026-12-17, Python 3.13 and 3.10) ==
+test_azure_put_and_failed_upload_hides_sas (tests.test_delivery.Backups.test_azure_put_and_failed_upload_hides_sas) ... ok
+test_folder_backup_is_incremental_and_verifies_offline (tests.test_delivery.Backups.test_folder_backup_is_incremental_and_verifies_offline) ... ok
+test_https_required_for_remote_endpoints (tests.test_delivery.Backups.test_https_required_for_remote_endpoints) ... ok
+test_s3_put_is_signed_and_carries_object_lock (tests.test_delivery.Backups.test_s3_put_is_signed_and_carries_object_lock) ... ok
+test_schedule_skips_until_due (tests.test_delivery.Backups.test_schedule_skips_until_due) ... ok
+test_sigv4_matches_botocore (tests.test_delivery.Backups.test_sigv4_matches_botocore) ... ok
+test_managed_settings_reads_need_approval_when_options_are_set (tests.test_delivery.Guard.test_managed_settings_reads_need_approval_when_options_are_set) ... ok
+test_secrets_file_and_credential_store_are_off_limits (tests.test_delivery.Guard.test_secrets_file_and_credential_store_are_off_limits) ... ok
+test_setup_refuses_without_a_terminal (tests.test_delivery.Guard.test_setup_refuses_without_a_terminal) ... ok
+test_skill_commands (tests.test_delivery.Guard.test_skill_commands) ... ok
+test_managed_options_build_config (tests.test_delivery.Options.test_managed_options_build_config) ... ok
+test_option_defaults_alone_mean_off (tests.test_delivery.Options.test_option_defaults_alone_mean_off) ... ok
+test_options_win_over_local_file (tests.test_delivery.Options.test_options_win_over_local_file) ... ok
+test_request_flag_from_skill_is_picked_up_by_hooks (tests.test_delivery.Options.test_request_flag_from_skill_is_picked_up_by_hooks) ... ok
+test_details_off_hides_commands (tests.test_delivery.Reports.test_details_off_hides_commands) ... ok
+test_email_report_has_denials_and_signed_checkpoint (tests.test_delivery.Reports.test_email_report_has_denials_and_signed_checkpoint) ... ok
+test_failed_email_is_recorded_without_password (tests.test_delivery.Reports.test_failed_email_is_recorded_without_password) ... ok
+test_first_daily_report_waits_for_the_period (tests.test_delivery.Reports.test_first_daily_report_waits_for_the_period) ... ok
+test_invalid_chain_sends_alert_once (tests.test_delivery.Reports.test_invalid_chain_sends_alert_once) ... ok
+test_realtime_email_is_batched (tests.test_delivery.Reports.test_realtime_email_is_batched) ... ok
+test_slack_report_and_realtime (tests.test_delivery.Reports.test_slack_report_and_realtime) ... ok
+test_empty_segment_is_valid (tests.test_delivery.Segments.test_empty_segment_is_valid) ... ok
+test_segments_chain_and_detect_gaps (tests.test_delivery.Segments.test_segments_chain_and_detect_gaps) ... ok
+Ran 23 tests in 4.852s
+OK
