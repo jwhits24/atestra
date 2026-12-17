@@ -264,7 +264,7 @@ class Console:
             name = h(k.rsplit('/', 1)[-1])
             hist += (f'<li><a href="/policy/download?key={urllib.parse.quote(k)}">{name}</a></li>' if ok
                      else f'<li>{name} {tag("ignored: not signed by your policy key", "bad")} <span class="small">{h(why)}</span></li>')
-        body = f'''<p>The organisation policy is installed on each machine by your MDM at <code>/Library/Application Support/Atestra/policy.json</code> (macOS) or <code>/etc/atestra/policy.json</code> (Linux). The console signs each version with your policy key in your cloud's key service and keeps every version.</p>
+        body = f'''<p>The organisation policy is installed on each machine by your MDM at <code>/Library/Application Support/Atestra/policy.json</code> (macOS) or <code>/etc/atestra/policy.json</code> (Linux). The console signs each version with your policy key in your cloud's key service and keeps every version. Machines whose managed settings pin that key (see <a href="/settings">Settings</a>) refuse any policy it didn't sign.</p>
 <h2>Current policy</h2>{cur}{edit}<h2>History</h2>{"<ul>" + hist + "</ul>" if hist else "<p>No versions yet.</p>"}'''
         return self.ok('Policy', body, user, role, '/policy')
 
@@ -331,6 +331,7 @@ class Console:
     def settings(self, user, role, **_):
         s = signer_mod.describe(self.signer)
         snippet = json.dumps({'pluginConfigs': {'atestra@atestra': {'options': self.rollout_options()}}}, indent=2)
+        env_snippet = json.dumps({'env': self.rollout_env(s.get('fingerprint'))}, indent=2)
         body = f'''<p>The console is configured by its deployment (environment variables in your template), not from this page.</p>
 <table class="kv"><tbody>
 <tr><th>Backups</th><td>{h(self.store.describe())}, under <code>{h(self.index.backup_prefix)}</code></td></tr>
@@ -345,8 +346,19 @@ class Console:
 <h2>Point your machines at this storage</h2>
 <p>Add these options to the Atestra entry in your Claude Code managed settings (see <a href="https://github.com/jwhits24/atestra/blob/main/admin/REPORTING.md">the admin guide</a>). Use a credential that can only write new objects; never the console's own identity.</p>
 <pre>{h(snippet)}</pre>
+<h2>Make machines check the policy signature</h2>
+<p>Add these to the <code>env</code> of the same managed settings. <code>ATESTRA_POLICY_KEY</code> pins this console's policy key: from then on Atestra (1.4.0 and later) applies an organisation policy only if this key signed it, and denies every tool call if the installed file is unsigned, altered or signed by another key. With MDM you can instead put the fingerprint alone in <code>policy-key.txt</code> next to the installed <code>policy.json</code>. Install the signed policy first: until it arrives, a pinned machine asks a person about every call.</p>
+<pre>{h(env_snippet)}</pre>
+<p><code>ATESTRA_ORG</code> and <code>ATESTRA_CONSOLE_URL</code> only label receipts, reports and error messages. No MDM? Add <code>"ATESTRA_POLICY_PRESET": "recommended"</code> (or <code>"strict"</code>) to apply the shipped preset on every machine without installing a file. Every layer can only tighten.</p>
 <p>Record the policy key fingerprint above somewhere this console can't change. Anyone can then check a policy file with <code>python -m atestra_console verify-policy policy.json --fingerprint &lt;fingerprint&gt;</code>.</p>'''
         return self.ok('Settings', body, user, role, '/settings')
+
+    def rollout_env(self, fp):
+        """The managed-settings `env` that connects machines to this console's policy key."""
+        env = {'ATESTRA_POLICY_KEY': fp or 'POLICY-KEY-FINGERPRINT-FROM-ABOVE'}
+        if self.env.get('ATESTRA_ORG'): env['ATESTRA_ORG'] = self.env['ATESTRA_ORG']
+        if self.env.get('ATESTRA_CONSOLE_URL'): env['ATESTRA_CONSOLE_URL'] = self.env['ATESTRA_CONSOLE_URL']
+        return env
 
     def rollout_options(self):
         kind = self.env.get('ATESTRA_STORAGE', 'folder')

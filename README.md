@@ -101,7 +101,7 @@ To add daily reports, the real-time log and backups for every employee in the sa
 
 ## Admin console
 
-For organisations: a self-hosted [console](console/README.md) that each company runs in its own AWS, Azure or Google Cloud account, behind its own sign-in (Okta, Entra ID or Google, with MFA). It reads the signed backups machines upload to your bucket, flags machines whose history is broken, restarted or stale, shows the audit log, signs organisation policy with a key in your cloud's key service, and exports an evidence pack an auditor can check offline. Templates for each cloud and for a single server are in [deploy/](deploy/README.md). Nobody else hosts your data; the only shared console is a read-only demo with sample data.
+For organisations: a self-hosted [console](console/README.md) that each company runs in its own AWS, Azure or Google Cloud account, behind its own sign-in (Okta, Entra ID or Google, with MFA). It reads the signed backups machines upload to your bucket, flags machines whose history is broken, restarted or stale, shows the audit log, signs organisation policy with a key in your cloud's key service (machines that pin that key refuse any policy it didn't sign), and exports an evidence pack an auditor can check offline. Templates for each cloud and for a single server are in [deploy/](deploy/README.md). Nobody else hosts your data; the only shared console is a read-only demo with sample data.
 ## Updates and patching
 
 Atestra is patched on a daily cycle:

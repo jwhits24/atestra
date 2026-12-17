@@ -219,6 +219,21 @@ class AppTests(unittest.TestCase):
         self.assertTrue(self.call('/', user='')[0].startswith('403'))
         self.assertTrue(self.call('/healthz', user='')[0].startswith('200'))
 
+    def test_role_policies_can_be_signed(self):
+        self.assertEqual(check({'version': '1', 'role': 'contractor', 'rules': []}), [])
+        self.assertTrue(check({'version': '1', 'role': '', 'rules': []}))
+
+    def test_settings_pin_the_policy_key_for_machines(self):
+        fp = self.app.anchor.fingerprint()
+        body = self.call('/settings')[2].decode()
+        self.assertIn('&quot;ATESTRA_POLICY_KEY&quot;: &quot;' + fp + '&quot;', body)
+        self.assertNotIn('ATESTRA_CONSOLE_URL&quot;', body)
+        app = Console({**self.env, 'ATESTRA_ORG': 'Corp <Inc>', 'ATESTRA_CONSOLE_URL': 'https://atestra.corp'}, clock=lambda: NOW)
+        self.assertEqual(app.rollout_env(fp), {'ATESTRA_POLICY_KEY': fp, 'ATESTRA_ORG': 'Corp <Inc>', 'ATESTRA_CONSOLE_URL': 'https://atestra.corp'})
+        self.app = app
+        body = self.call('/settings')[2].decode()
+        self.assertIn('Corp &lt;Inc&gt;', body); self.assertNotIn('Corp <Inc>', body)
+
     def test_csv_has_no_formulas(self):
         _, hd, body = self.call('/audit.csv', query='q=hyperlink')
         self.assertIn('text/csv', hd['Content-Type'])

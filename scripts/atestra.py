@@ -22,7 +22,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 AUDIENCE = 'atestra-claude-code-v1'
 ASSURANCE = 'software_demo_only'
 CHALLENGE_TTL = 60
@@ -226,24 +226,117 @@ def org_policy_path():
     override = os.environ.get('ATESTRA_ORG_POLICY')
     return Path(override) if override else None
 
-def merge_org_policy(policy):
-    path = org_policy_path()
-    if not path or not path.exists(): return policy
+# A signed organisation policy (published by the admin console) carries its signature in
+# `_atestra_signature`. An admin pins the console's policy-key fingerprint with ATESTRA_POLICY_KEY in
+# managed settings, or in policy-key.txt next to the installed policy. With a pin, only a policy that
+# key signed applies; anything else fails closed. Each pin can only add a requirement.
+POLICY_SIG_KEY = '_atestra_signature'
+POLICY_SIG_FORMAT = 'atestra-signed-policy-v1'
+POLICY_PRESETS = ('recommended', 'strict')
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+
+def _fp(value): return re.sub(r'[\s:]', '', str(value)).lower()
+
+def policy_key_pins():
+    """(pins, problem): the policy-key fingerprints the admin pinned. A pin that is set but unreadable or
+    malformed is a problem, never ignored, so a typo can't quietly switch signature checks off."""
+    pins, raw = set(), []
+    env = (os.environ.get('ATESTRA_POLICY_KEY') or '').strip()
+    if env: raw.append(('ATESTRA_POLICY_KEY', env))
+    for c in ORG_POLICY_PATHS:
+        f = Path(c).with_name('policy-key.txt')
+        try:
+            if f.is_file(): raw.append((str(f), (f.read_text().split() or [''])[0]))
+        except OSError as e:
+            return pins, f'pinned policy key file {f} could not be read ({type(e).__name__})'
+    for where, v in raw:
+        if not re.fullmatch(r'[0-9a-f]{64}', _fp(v)):
+            return pins, f'pinned policy key in {where} is not a SHA-256 fingerprint (64 hex characters)'
+        pins.add(_fp(v))
+    return pins, None
+
+def verify_policy_signature(policy, pins=()):
+    """(True|False|None, info, fingerprint). None means the policy carries no signature. Mirrors the
+    console's verify_signed (console/atestra_console/policy.py), kept separate on purpose."""
+    if POLICY_SIG_KEY not in policy: return None, 'not signed', None
+    sig = policy[POLICY_SIG_KEY]
     try:
-        org = json.loads(path.read_text())
+        if not isinstance(sig, dict) or sig.get('format') != POLICY_SIG_FORMAT: return False, 'not an Atestra signed policy', None
+        fp = fingerprint(sig['public_key'])
+        if fp != sig.get('key_fingerprint'): return False, 'signature names a different key', fp
+        other = sorted(p for p in pins if p != fp)
+        if other: return False, f'signed by key {fp[:16]}, not the pinned key {other[0][:16]}', fp
+        body = {k: v for k, v in policy.items() if k != POLICY_SIG_KEY}
+        if sig.get('policy_sha256') != sha256_hex(canonical(body)): return False, 'policy was changed after signing', fp
+        payload = {'format': POLICY_SIG_FORMAT, 'policy_sha256': sig['policy_sha256'], 'signed_at': sig['signed_at'],
+                   'signed_by': sig['signed_by'], 'key_fingerprint': sig['key_fingerprint']}
+        if not verify(sig['public_key'], payload, sig['signature']): return False, 'signature invalid', fp
+        when = datetime.fromtimestamp(int(sig['signed_at']), timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+        return True, f"signed by {sig['signed_by']} with key {fp[:16]} at {when}" + ('' if pins else ' (key not pinned)'), fp
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError, OSError) as e:
+        return False, f'no valid signature ({type(e).__name__})', None
+
+def _note(policy, key, msg):
+    """Adds to a list-valued marker: several things can be wrong at once and every one should show."""
+    return {**policy, key: policy.get(key, []) + [msg]}
+
+def _tighten(policy, extra):
+    """Adds another policy on top: its deny/ask rules first, either kill switch wins, the lower cap applies."""
+    rules = [r for r in extra.get('rules', []) if isinstance(r, dict) and r.get('decision') in ('deny', 'ask')]
+    caps = [c for c in (policy.get('max_calls_per_session'), extra.get('max_calls_per_session')) if isinstance(c, int) and not isinstance(c, bool)]
+    return {**policy, 'rules': rules + policy.get('rules', []),
+            'revoked': bool(policy.get('revoked')) or bool(extra.get('revoked')),
+            'max_calls_per_session': min(caps) if caps else None}
+
+def merge_org_policy(policy):
+    pins, pin_problem = policy_key_pins()
+    if pin_problem: return _note(policy, '_org_fail', pin_problem)
+    path = org_policy_path()
+    if not path or not path.exists():
+        if pins:  # the admin expects a signed policy that hasn't arrived yet: a person decides until it does
+            return _note(policy, '_org_error', 'a policy signing key is pinned but no organisation policy is installed')
+        return policy
+    try:
+        raw = path.read_bytes()
+        org = json.loads(raw)
         if not isinstance(org, dict) or not isinstance(org.get('rules', []), list): raise ValueError('not a policy object')
     except (ValueError, OSError) as e:
-        # A broken organisation policy must not silently fall back to the user's own: ask about everything.
-        return {**policy, '_org_error': f'organisation policy {path} could not be read ({type(e).__name__})'}
-    rules = [r for r in org.get('rules', []) if isinstance(r, dict) and r.get('decision') in ('deny', 'ask')]
-    caps = [c for c in (policy.get('max_calls_per_session'), org.get('max_calls_per_session')) if isinstance(c, int)]
-    out = {**policy, 'rules': rules + policy.get('rules', []),
-            'revoked': bool(policy.get('revoked')) or bool(org.get('revoked')),
-            'max_calls_per_session': min(caps) if caps else None,
-            '_org_policy': str(path), '_org_policy_sha256': sha256_hex(path.read_bytes())}
+        msg = f'organisation policy {path} could not be read ({type(e).__name__})'
+        # A broken organisation policy must not silently fall back to the user's own. With a pinned key
+        # it fails closed; without one a person decides every call.
+        return _note(policy, '_org_fail' if pins else '_org_error', msg)
+    ok, info, fp = verify_policy_signature(org, pins)
+    if ok is False or (ok is None and pins):
+        return {**_note(policy, '_org_fail', f'organisation policy {path} failed its signature check: {info}'), '_org_policy': str(path)}
+    out = {**_tighten(policy, org), '_org_policy': str(path), '_org_policy_sha256': sha256_hex(raw),
+           '_org_signature': info if ok else 'unsigned'}
+    if ok: out['_org_key'] = fp
+    if isinstance(org.get('version'), str): out['_org_version'] = org['version']
     # A per-role org file (from orgmap.py settings) names its role, so MDM-deployed roles show in receipts too.
     if isinstance(org.get('role'), str) and org['role'].strip(): out['_org_role'] = org['role'].strip()
     return out
+
+def apply_preset(policy):
+    """ATESTRA_POLICY_PRESET (recommended or strict), set in managed settings, adds that shipped organisation
+    policy on top, so an admin with no MDM still gets organisation rules. Only ever tightens."""
+    name = (os.environ.get('ATESTRA_POLICY_PRESET') or '').strip().lower()
+    if not name or name in ('none', 'off'): return policy
+    if name not in POLICY_PRESETS:
+        return _note(policy, '_org_error', f'ATESTRA_POLICY_PRESET {name!r} is not one of {", ".join(POLICY_PRESETS)}')
+    path = PLUGIN_ROOT / 'admin' / f'atestra-org-policy.{name}.json'
+    try:
+        preset = json.loads(path.read_text())
+        if not isinstance(preset, dict) or not isinstance(preset.get('rules', []), list): raise ValueError('not a policy object')
+    except (ValueError, OSError) as e:
+        return _note(policy, '_org_error', f'policy preset {name!r} could not be read ({type(e).__name__})')
+    return {**_tighten(policy, preset), '_preset': name}
+
+def org_settings():
+    """ATESTRA_ORG and ATESTRA_CONSOLE_URL from managed settings: labels only, never affect decisions."""
+    org = re.sub(r'[\x00-\x1f\x7f]', '', os.environ.get('ATESTRA_ORG') or '').strip()[:64]
+    url = (os.environ.get('ATESTRA_CONSOLE_URL') or '').strip()
+    if not re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/%-]*)?', url) or len(url) > 200: url = ''
+    return {'org': org or None, 'console_url': url.rstrip('/') or None}
 
 def load_policy(d):
     p = d / 'policy.json'
@@ -260,7 +353,7 @@ def load_policy(d):
             policy = {**policy, 'rules': rules + policy.get('rules', [])}
         except (ValueError, OSError):
             pass
-    return apply_role(merge_org_policy(policy))
+    return apply_role(apply_preset(merge_org_policy(policy)))
 
 def apply_role(policy):
     """ATESTRA_ROLE, set per IdP group by the admin's managed settings, adds that role's deny/ask rules.
@@ -307,7 +400,7 @@ class Store:
 READ_ONLY_TOOLS = {'Read', 'Glob', 'LS', 'NotebookRead'}
 _CONFIG_PATH = re.compile(r'(?i)(?:^|/)(?:\.claude/settings(?:\.local)?\.json|\.claude\.json|\.claude/atestra\.json|managed-settings\.json|atestra/policy\.json)$')
 _CONFIG_SHELL = re.compile(r'(?i)(disableAllHooks|enabledPlugins|allowManagedHooksOnly|\.claude/settings[\w.-]*\.json|\.claude\.json\b'
-                           r'|\.claude/atestra\.json|application support/atestra|/etc/atestra\b|ATESTRA_ORG_POLICY|\bclaude\s+plugins?\s+(?:disable|uninstall|remove|rm|marketplace\s+remove)\b|\.claude/plugins\b)')
+                           r'|\.claude/atestra\.json|application support/atestra|/etc/atestra\b|ATESTRA_(?:ORG_POLICY|POLICY_KEY|POLICY_PRESET)\b|\bclaude\s+plugins?\s+(?:disable|uninstall|remove|rm|marketplace\s+remove)\b|\.claude/plugins\b)')
 _KEY_FILE = re.compile(r'(?i)\.(?:pem|key)\b|/(?:pki|agents)(?:/|"|$)|delivery-secrets')
 
 # Where Claude Code keeps plugin secrets (Atestra's report and backup credentials among them) and its own tokens.
@@ -539,6 +632,7 @@ class Gateway:
         self.key = load_or_create_key(d / 'gateway_receipt_key.pem')
         self.store = Store(d)
         self.policy = load_policy(d)
+        self.settings = org_settings()
 
     def enroll(self, agent_id, public):
         with self.store.connect() as db:
@@ -558,7 +652,9 @@ class Gateway:
         tool, args = action['tool'], action['tool_input']
         reasons_deny, reasons_ask = guard(tool, args, Path(data_dir_str), action.get('cwd'))
         if self.policy.get('revoked'): reasons_deny.append('agent revoked by policy kill switch')
-        if self.policy.get('_org_error'): reasons_ask.append(self.policy['_org_error'])
+        admin = f"ask your admin ({self.settings['console_url']})" if self.settings['console_url'] else 'ask your admin'
+        reasons_deny.extend(f'{m}; every tool call is denied until it is fixed, {admin}' for m in self.policy.get('_org_fail', []))
+        reasons_ask.extend(self.policy.get('_org_error', []))
         blob = json.dumps(args)
         for i, rule in enumerate(self.policy.get('rules', []), 1):
             try:
@@ -608,6 +704,9 @@ class Gateway:
                     'policy_sha256': sha256_hex(canonical(self.policy)), 'timestamp': now,
                 }
                 if self.policy.get('role'): body['role'] = self.policy['role']
+                if self.settings['org']: body['org'] = self.settings['org']
+                if self.policy.get('_org_version'): body['org_policy_version'] = self.policy['_org_version']
+                if self.policy.get('_org_key'): body['org_policy_key'] = self.policy['_org_key']
                 receipt = self._append(db, body, action['session'], action.get('tool_use_id'), action['tool'])
                 db.execute('COMMIT')
                 return receipt
@@ -817,18 +916,36 @@ def cmd_policy(args):
     d = data_dir(); load_policy(d)
     merged = load_policy(d)
     print(f'Policy file: {d / "policy.json"}')
-    org = org_policy_path()
-    if org and org.exists():
-        print(f'Organisation policy (applies on top, can only tighten): {org}' + (f"  ERROR: {merged['_org_error']}" if merged.get('_org_error') else ''))
+    for line in org_lines(merged): print(line)
     print(f'Project additions (deny/ask only): .claude/atestra.json\n')
     print((d / 'policy.json').read_text())
+
+def org_lines(policy):
+    """What the organisation layer is doing, for /atestra:policy and /atestra:status."""
+    out, cfg = [], org_settings()
+    if cfg['org']: out.append(f"Organisation: {cfg['org']}")
+    if cfg['console_url']: out.append(f"Admin console: {cfg['console_url']}")
+    pins, _ = policy_key_pins()
+    if policy.get('_org_policy'):
+        v = f" version {policy['_org_version']}" if policy.get('_org_version') else ''
+        out.append(f"Organisation policy{v} (applies on top, can only tighten): {policy['_org_policy']}")
+        if policy.get('_org_signature'): out.append(f"  Signature: {policy['_org_signature']}")
+    elif not pins and not policy.get('_org_fail'):
+        out.append('Organisation policy: none installed')
+    if pins: out.append(f"Pinned policy key: {', '.join(p[:16] for p in sorted(pins))}")
+    if policy.get('_preset'): out.append(f"Policy preset from your admin: {policy['_preset']} (applies on top, can only tighten)")
+    for m in policy.get('_org_fail', []): out.append(f'  FAILED CLOSED (every tool call is denied): {m}')
+    for m in policy.get('_org_error', []): out.append(f'  ERROR (every tool call asks you first): {m}')
+    return out
 
 def cmd_status(args):
     d = data_dir(); gw = Gateway(d)
     print(f'Atestra {VERSION} for Claude Code')
     print(f'Data: {d}')
+    for line in org_lines(gw.policy): print(line)
     print(f"Gateway receipt key fingerprint: {fingerprint(public_pem(gw.key.public_key()))}")
     print(f"Kill switch: {'ON (all tool calls denied)' if gw.policy.get('revoked') else 'off'}")
+    if gw.policy.get('_org_fail'): print('Organisation policy check: FAILED, all tool calls denied (see above)')
     print(f"Role: {gw.policy.get('role') or 'none (personal install; set by your admin through ATESTRA_ROLE)'}")
     print(f'Assurance: {ASSURANCE}')
 
@@ -851,7 +968,10 @@ def cmd_status_json(args):
                            'reasons': b['reasons']})
     print(json.dumps({'version': VERSION, 'on': not gw.policy.get('revoked'), 'org_policy': gw.policy.get('_org_policy'), 'chain_valid': ok, 'receipts': len(rs),
                       'session_counts': counts, 'recent': recent, 'policy_sha256': sha256_hex(canonical(gw.policy))[:12],
-                      'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE, 'role': gw.policy.get('role')}))
+                      'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE, 'role': gw.policy.get('role'),
+                      'org': gw.settings['org'], 'console_url': gw.settings['console_url'], 'org_policy_version': gw.policy.get('_org_version'),
+                      'org_policy_signed': gw.policy.get('_org_key') is not None, 'policy_preset': gw.policy.get('_preset'),
+                      'org_policy_failed': bool(gw.policy.get('_org_fail'))}))
 
 UPDATE_URL = 'https://raw.githubusercontent.com/jwhits24/atestra/main/.claude-plugin/plugin.json'
 PYPI_URL = 'https://pypi.org/pypi'
