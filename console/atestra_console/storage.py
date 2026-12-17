@@ -47,12 +47,30 @@ class S3Store:
         import boto3
         self.bucket = bucket
         self.s3 = boto3.client('s3', region_name=region or None, endpoint_url=endpoint or None)
+        self.first_version, self._replaced = {}, set()
 
     def list(self, prefix):
-        for page in self.s3.get_paginator('list_objects_v2').paginate(Bucket=self.bucket, Prefix=prefix):
-            for o in page.get('Contents', []): yield o['Key'], o['Size']
+        """With versioning (required for Object Lock) an overwrite only adds a newer version, so the
+        console reads each key's first version and reports keys whose content changed or was deleted."""
+        versions = {}
+        for page in self.s3.get_paginator('list_object_versions').paginate(Bucket=self.bucket, Prefix=prefix):
+            for v in page.get('Versions', []): versions.setdefault(v['Key'], []).append(v)
+            for m in page.get('DeleteMarkers', []): versions.setdefault(m['Key'], []).append({**m, 'Size': 0, '_marker': True})
+        for key, vs in sorted(versions.items()):
+            vs.sort(key=lambda v: v['LastModified'])
+            real = [v for v in vs if not v.get('_marker')]
+            if not real: continue
+            if len(real) != len(vs) or len({v.get('ETag') for v in real}) > 1: self._replaced.add(key)  # identical re-uploads are fine
+            else: self._replaced.discard(key)
+            self.first_version[key] = real[0]['VersionId']
+            yield key, real[0]['Size']
 
-    def get(self, key): return self.s3.get_object(Bucket=self.bucket, Key=key)['Body'].read()
+    def replaced(self, prefix): return {k for k in self._replaced if k.startswith(prefix)}
+
+    def get(self, key):
+        vid = self.first_version.get(key)
+        kw = {'VersionId': vid} if vid and vid != 'null' else {}
+        return self.s3.get_object(Bucket=self.bucket, Key=key, **kw)['Body'].read()
 
     def put(self, key, data, content_type='application/json'):
         from botocore.exceptions import ClientError
@@ -107,10 +125,17 @@ class AzureBlobStore:
     def describe(self): return self.url
 
 
-def from_env(env=os.environ):
-    kind = env.get('ATESTRA_STORAGE', 'folder')
-    if kind == 'folder': return FolderStore(env.get('ATESTRA_STORAGE_PATH', '/data'))
-    if kind == 's3': return S3Store(env['ATESTRA_BUCKET'], env.get('ATESTRA_S3_REGION') or env.get('AWS_REGION'), env.get('ATESTRA_S3_ENDPOINT'))
-    if kind == 'gcs': return GCSStore(env['ATESTRA_BUCKET'])
-    if kind == 'azure_blob': return AzureBlobStore(env['ATESTRA_AZURE_CONTAINER_URL'])
-    raise ValueError(f'ATESTRA_STORAGE must be folder, s3, gcs or azure_blob, not {kind!r}')
+def from_env(env=os.environ, prefix='ATESTRA_'):
+    """prefix 'ATESTRA_' is the backups store; 'ATESTRA_CONSOLE_' (if ATESTRA_CONSOLE_STORAGE is set) is
+    where the console keeps its own records. Keep them apart wherever machines can write the backups store."""
+    g = lambda k, d=None: env.get(prefix + k, d)
+    kind = g('STORAGE', 'folder')
+    if kind == 'folder': return FolderStore(g('STORAGE_PATH', '/data'))
+    if kind == 's3': return S3Store(g('BUCKET'), g('S3_REGION') or env.get('AWS_REGION'), g('S3_ENDPOINT'))
+    if kind == 'gcs': return GCSStore(g('BUCKET'))
+    if kind == 'azure_blob': return AzureBlobStore(g('AZURE_CONTAINER_URL'))
+    raise ValueError(f'{prefix}STORAGE must be folder, s3, gcs or azure_blob, not {kind!r}')
+
+
+def console_from_env(env=os.environ, backups=None):
+    return from_env(env, 'ATESTRA_CONSOLE_') if env.get('ATESTRA_CONSOLE_STORAGE') else backups

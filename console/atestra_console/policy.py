@@ -83,27 +83,53 @@ def verify_signed(policy, expected_fingerprint=None):
 
 
 class PolicyStore:
-    """Every published version is a separate create-only object; the newest is the current one."""
-    def __init__(self, store, prefix):
-        self.store, self.prefix = store, prefix.rstrip('/') + '/policies/'
+    """Every published version is a separate create-only object. Only versions signed by the
+    organisation's policy key count; the newest of those is the current one. Anything else found
+    under the policies folder is reported, never used."""
+    NAME = re.compile(r'(\d{6,9})-[0-9TZ]+-[0-9a-f]{12}\.json')
+
+    def __init__(self, store, prefix, anchor):
+        self.store, self.prefix, self.anchor = store, prefix.rstrip('/') + '/policies/', anchor
+
+    def _number(self, key):
+        m = self.NAME.fullmatch(key.rsplit('/', 1)[-1])
+        return int(m.group(1)) if m else None
 
     def history(self):
-        return sorted((k for k, _ in self.store.list(self.prefix) if re.fullmatch(r'\d{6}-[0-9TZ]+-[0-9a-f]{12}\.json', k.rsplit('/', 1)[-1])), reverse=True)
+        """All policy objects, newest number first."""
+        keys = [k for k, _ in self.store.list(self.prefix) if self._number(k) is not None]
+        return sorted(keys, key=self._number, reverse=True)
 
     def load(self, key): return json.loads(self.store.get(key))
 
+    def check_key(self, key):
+        try: pol = self.load(key)
+        except Exception: return None, False, 'unreadable'
+        ok, why = verify_signed(pol, self.anchor.fingerprint()) if isinstance(pol, dict) else (False, 'not a policy object')
+        return pol, ok, why
+
+    def trusted(self):
+        """[(key, policy)] signed by the organisation's key, newest first."""
+        out = []
+        for k in self.history():
+            pol, ok, _ = self.check_key(k)
+            if ok: out.append((k, pol))
+        return out
+
     def current(self):
-        h = self.history()
-        return (h[0], self.load(h[0])) if h else (None, None)
+        t = self.trusted()
+        return t[0] if t else (None, None)
+
+    def untrusted(self): return [k for k in self.history() if not self.check_key(k)[1]]
 
     def publish(self, signed):
-        """Versions are numbered so the order never depends on clocks; two admins publishing at once
-        can't both take the same number because objects are create-only."""
+        """Numbered after the highest number present, so the order never depends on clocks; two admins
+        publishing at once can't both take a number because objects are create-only."""
         sig = signed[SIG_KEY]
         body = json.dumps(signed, indent=2).encode() + b'\n'
         for _ in range(5):
-            h = self.history()
-            n = int(h[0].rsplit('/', 1)[-1].split('-', 1)[0]) + 1 if h else 1
+            nums = [self._number(k) for k in self.history()]
+            n = max(nums) + 1 if nums else 1
             key = f"{self.prefix}{n:06d}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(sig['signed_at']))}-{sig['policy_sha256'][:12]}.json"
             try:
                 self.store.put(key, body)

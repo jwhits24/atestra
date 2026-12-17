@@ -1,6 +1,6 @@
 """Console tests: backup verification, key approval, signed policy, sign-in checks and the web app.
 Run from console/: python -m unittest discover -s tests"""
-import base64, gzip, io, json, sys, tempfile, time, unittest, zipfile
+import base64, csv, gzip, io, json, sys, tempfile, time, unittest, zipfile
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -16,7 +16,7 @@ from atestra_console.crypto import canonical, raw_to_der
 from atestra_console.demo import FakeGateway, seed, write_segment
 from atestra_console.index import Index
 from atestra_console.policy import SIG_KEY, check, sign, verify_signed
-from atestra_console.signer import FileSigner
+from atestra_console.signer import FileSigner, TrustAnchor
 from atestra_console.storage import Exists, FolderStore
 from atestra_console.verify import verify_segments
 
@@ -33,7 +33,7 @@ class VerifyTests(unittest.TestCase):
     def test_valid_chain_of_segments(self):
         gw = gateway_with(); s1 = gw.segment(1, NOW); n = len(gw.receipts)
         gw.call(NOW, 'Read', 'x', 'ALLOWED'); s2 = gw.segment(n + 1, NOW)
-        ok, msg, rs = verify_segments([s2, s1, s1])  # order and a duplicate upload don't matter
+        ok, msg, rs, _ = verify_segments([s2, s1, s1])  # order and a duplicate upload don't matter
         self.assertTrue(ok, msg); self.assertEqual(len(rs), len(gw.receipts))
 
     def test_edited_receipt_is_caught(self):
@@ -45,7 +45,7 @@ class VerifyTests(unittest.TestCase):
         gw = gateway_with(); s1 = gw.segment(1, NOW); n = len(gw.receipts)
         gw.call(NOW, 'Read', 'x', 'ALLOWED'); m = len(gw.receipts)
         gw.call(NOW, 'Read', 'y', 'ALLOWED'); s3 = gw.segment(m + 1, NOW)
-        ok, msg, _ = verify_segments([s1, s3])
+        ok, msg, _, _ = verify_segments([s1, s3])
         self.assertFalse(ok); self.assertIn('missing', msg)
 
     def test_segment_from_another_key_is_caught(self):
@@ -63,10 +63,13 @@ class VerifyTests(unittest.TestCase):
 class IndexTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(); self.store = FolderStore(self.dir)
+        self.anchor = TrustAnchor(FileSigner(Path(tempfile.mkdtemp()) / 'k.pem'))
+
+    def ix(self): i = Index(self.store, self.anchor, clock=lambda: NOW); i.refresh(True); return i
 
     def test_first_key_approved_then_new_key_waits(self):
         gw = gateway_with(); write_segment(self.dir, 'ana@mac', gw, gw.segment(1, NOW))
-        ix = Index(self.store, clock=lambda: NOW); ix.refresh(True)
+        ix = self.ix()
         self.assertEqual(ix.status(ix.chains[0])[0], 'ok')
         gw2 = gateway_with(); write_segment(self.dir, 'ana@mac', gw2, gw2.segment(1, NOW))
         ix.refresh(True)
@@ -77,16 +80,16 @@ class IndexTests(unittest.TestCase):
 
     def test_stale_and_unreadable(self):
         gw = gateway_with(); p = write_segment(self.dir, 'bo@pc', gw, gw.segment(1, NOW - 5 * 86400))
-        ix = Index(self.store, clock=lambda: NOW); ix.refresh(True)
+        ix = self.ix()
         self.assertEqual(ix.status(ix.chains[0])[0], 'stale')
         p.with_name('receipts-000000099-000000100-20260101T000000Z.json.gz').write_bytes(b'not gzip')
-        ix = Index(self.store, clock=lambda: NOW); ix.refresh(True)
+        ix = self.ix()
         self.assertEqual(ix.status(ix.chains[0])[0], 'broken')
 
     def test_folder_name_must_match_key(self):
         gw = gateway_with(); other = FakeGateway(); seg = gw.segment(1, NOW)
         other.fp = 'f' * 64; write_segment(self.dir, 'cy@pc', other, seg)
-        ix = Index(self.store, clock=lambda: NOW); ix.refresh(True)
+        ix = self.ix()
         self.assertEqual(ix.status(ix.chains[0])[0], 'broken')
 
     def test_store_is_create_only_and_contained(self):
@@ -263,6 +266,116 @@ class AppTests(unittest.TestCase):
         out = {}
         app(env, lambda s, h: out.update(status=s))
         self.assertTrue(out['status'].startswith('403'))
+
+
+class FindingTests(unittest.TestCase):
+    """Regression tests for the security review of the console (PR 6)."""
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(); self.records = tempfile.mkdtemp()
+        self.env = {'ATESTRA_AUTH': 'proxy', 'ATESTRA_ADMINS': 'admin@corp.com', 'ATESTRA_STORAGE': 'folder', 'ATESTRA_STORAGE_PATH': self.dir,
+                    'ATESTRA_CONSOLE_STORAGE': 'folder', 'ATESTRA_CONSOLE_STORAGE_PATH': self.records,
+                    'ATESTRA_SIGNER': 'file', 'ATESTRA_SIGNING_KEY_FILE': str(Path(tempfile.mkdtemp()) / 'k.pem'), 'ATESTRA_SESSION_SECRET': 's'}
+        self.app = Console(self.env, clock=lambda: NOW)
+
+    def get(self, path, query=''):
+        env = {'REQUEST_METHOD': 'GET', 'PATH_INFO': path, 'QUERY_STRING': query, 'wsgi.input': io.BytesIO(b''), 'CONTENT_LENGTH': '0',
+               'HTTP_HOST': 'c', 'HTTP_X_FORWARDED_EMAIL': 'admin@corp.com'}
+        out = {}
+        body = b''.join(self.app(env, lambda st, hd: out.update(status=st)))
+        return out['status'], body
+
+    def test_console_records_live_apart_from_backups(self):
+        gw = gateway_with(); write_segment(self.dir, 'ana@mac', gw, gw.segment(1, NOW))
+        self.app.index.refresh(True)
+        self.assertTrue(list(Path(self.records).rglob('keys/*/*.json')))
+        self.assertFalse(list(Path(self.dir).rglob('atestra-console')))
+
+    def test_forged_policy_is_never_current(self):
+        pol = json.loads((Path(__file__).resolve().parents[2] / 'admin' / 'atestra-org-policy.recommended.json').read_text())
+        real = self.app.policies.publish(sign(pol, self.app.signer, 'admin@corp.com'))
+        attacker = FileSigner(Path(tempfile.mkdtemp()) / 'evil.pem')
+        forged = sign({**pol, 'version': 'evil', 'rules': []}, attacker, 'admin@corp.com')
+        p = Path(self.records) / 'atestra-console' / 'policies' / f"999999-20991231T000000Z-{forged[SIG_KEY]['policy_sha256'][:12]}.json"
+        p.write_text(json.dumps(forged))
+        self.assertEqual(self.app.policies.current()[0], real)
+        self.assertTrue(self.get('/policy/download', 'key=' + str(p.relative_to(self.records)))[0].startswith('404'))
+        st, body = self.get('/')
+        self.assertIn(b'not signed by your policy key', body)
+        self.assertIn(b'ignored', self.get('/policy')[1])
+        # the next real publish still works and becomes current
+        k = self.app.policies.publish(sign({**pol, 'version': 'next'}, self.app.signer, 'admin@corp.com'))
+        self.assertEqual(self.app.policies.current()[0], k)
+
+    def test_forged_key_approval_and_activity_are_ignored(self):
+        gw = gateway_with(); write_segment(self.dir, 'ana@mac', gw, gw.segment(1, NOW))
+        self.app.index.refresh(True)
+        gw2 = gateway_with(); write_segment(self.dir, 'ana@mac', gw2, gw2.segment(1, NOW))
+        d = Path(self.records) / 'atestra-console' / 'keys' / 'ana@mac'
+        (d / f'{gw2.fp}.json').write_text(json.dumps({'machine': 'ana@mac', 'fingerprint': gw2.fp, 'approved_by': 'admin@corp.com', 'approved_at': 1}))
+        a = Path(self.records) / 'atestra-console' / 'activity'; a.mkdir(parents=True, exist_ok=True)
+        (a / '20991231T000000Z-deadbeef.json').write_text(json.dumps({'at': 1, 'who': 'admin@corp.com', 'action': 'publish_policy'}))
+        self.app.index.refresh(True)
+        st = {c.fingerprint: self.app.index.status(c)[0] for c in self.app.index.chains}
+        self.assertEqual(st[gw2.fp], 'new key')
+        self.assertIn(b'forged', self.get('/activity')[1])
+
+    def test_junk_file_cannot_reset_enrolment(self):
+        gw = gateway_with(); write_segment(self.dir, 'ana@mac', gw, gw.segment(1, NOW))
+        self.app.index.refresh(True)
+        folder = next(Path(self.dir).rglob(f'{gw.fp[:16]}'))
+        junk = {'format': 'atestra-segment-v1', 'from_seq': 0, 'count': 0, 'gateway_key_fingerprint': 'f' * 64, 'exported_at': 1}
+        (folder / '2026' / '01').mkdir(parents=True, exist_ok=True)
+        (folder / '2026' / '01' / 'receipts-000000000-000000000-20260101T000000Z.json.gz').write_bytes(gzip.compress(json.dumps(junk).encode()))
+        evil = gateway_with(); write_segment(self.dir, 'ana@mac', evil, evil.segment(1, NOW))
+        self.app.index.refresh(True)
+        st = {c.folder_key: self.app.index.status(c)[0] for c in self.app.index.chains}
+        self.assertEqual(st[gw.fp[:16]], 'broken')
+        self.assertEqual(st[evil.fp[:16]], 'new key')   # never auto-approved: the machine already had an approved key
+        self.assertEqual(next(c for c in self.app.index.chains if c.folder_key == gw.fp[:16]).fingerprint, '')
+
+    def test_first_sight_with_two_keys_waits_for_admin(self):
+        a, b = gateway_with(), gateway_with()
+        write_segment(self.dir, 'bo@pc', a, a.segment(1, NOW)); write_segment(self.dir, 'bo@pc', b, b.segment(1, NOW))
+        self.app.index.refresh(True)
+        self.assertEqual({self.app.index.status(c)[0] for c in self.app.index.chains}, {'new key'})
+
+    def test_forged_duplicate_cannot_hide_a_stale_machine(self):
+        gw = gateway_with(); seg = gw.segment(1, NOW - 5 * 86400)
+        write_segment(self.dir, 'cy@pc', gw, seg)
+        dup = json.loads(json.dumps(seg)); dup['exported_at'] = int(NOW)
+        write_segment(self.dir, 'cy@pc', gw, dup)
+        self.app.index.refresh(True)
+        self.assertNotEqual(self.app.index.status(self.app.index.chains[0])[0], 'ok')
+
+    def test_replaced_backup_is_flagged(self):
+        gw = gateway_with(); write_segment(self.dir, 'dee@pc', gw, gw.segment(1, NOW))
+        store = self.app.store
+        store.replaced = lambda prefix: {k for k, _ in store.list(prefix)}
+        self.app.index.refresh(True)
+        c = self.app.index.chains[0]
+        self.assertEqual(self.app.index.status(c)[0], 'broken'); self.assertIn('replaced', c.message)
+
+    def test_malformed_backup_does_not_stop_the_rest(self):
+        good = gateway_with(); write_segment(self.dir, 'ok@pc', good, good.segment(1, NOW))
+        bad_dir = Path(self.dir) / 'atestra' / 'bad@pc' / ('a' * 16) / '2026' / '01'; bad_dir.mkdir(parents=True)
+        nasty = [{'from_seq': 'x', 'count': 1}, {'format': 'atestra-segment-v1', 'from_seq': 1, 'count': 1, 'exported_at': 1, 'receipts': [7],
+                  'gateway_public_key': 'x', 'gateway_key_fingerprint': 'a' * 64}, [1, 2], '[' * 5000 + ']' * 5000]
+        for i, n in enumerate(nasty):
+            raw = n.encode() if isinstance(n, str) else json.dumps(n).encode()
+            (bad_dir / f'receipts-00000000{i}-00000000{i}-20260101T000000Z.json.gz').write_bytes(gzip.compress(raw))
+        self.app.index.refresh(True)
+        self.assertIsNone(self.app.index.error)
+        st = {c.machine: self.app.index.status(c)[0] for c in self.app.index.chains}
+        self.assertEqual(st, {'ok@pc': 'ok', 'bad@pc': 'broken'})
+
+    def test_csv_neutralises_padded_formulas_in_every_field(self):
+        gw = gateway_with(); gw.call(NOW, ' =cmd|"/c calc"!A1', '\t@SUM(1)', 'DENIED', ('-2+3',), session='+x')
+        write_segment(self.dir, '=evil@pc', gw, gw.segment(1, NOW))
+        self.app.index.refresh(True)
+        _, body = self.get('/audit.csv')
+        for row in csv.reader(io.StringIO(body.decode())):
+            for cell in row[1:]:
+                self.assertFalse(cell.lstrip()[:1] in ('=', '+', '@') or cell[:1] in ('-', '\t'), row)
 
 
 if __name__ == '__main__':

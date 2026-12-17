@@ -45,10 +45,15 @@ services:
       ATESTRA_S3_ENDPOINT: ${ATESTRA_S3_ENDPOINT:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      # The console's own records (signed policies, key approvals, activity) live apart from the backups,
+      # so nothing that can write backups can write them.
+      ATESTRA_CONSOLE_STORAGE: folder
+      ATESTRA_CONSOLE_STORAGE_PATH: /records
       ATESTRA_SIGNER: file
       ATESTRA_SIGNING_KEY_FILE: /keys/policy-signing-key.pem
     volumes:
       - ${BACKUP_FOLDER:-./data}:/data
+      - records:/records
       - keys:/keys
     read_only: true
     tmpfs: [/tmp]
@@ -61,4 +66,5 @@ networks:
   internal: { internal: true }
 
 volumes:
+  records: {}
   keys: {}

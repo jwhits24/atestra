@@ -1,6 +1,6 @@
 // Atestra admin console, self-hosted in your Azure subscription.
 // Container Apps on a private virtual network with built-in Entra ID sign-in (MFA through your
-// Conditional Access), a write-once Blob container for machine backups, and a non-exportable
+// Conditional Access), a write-once Blob container for machine backups (and a separate one only the console writes), and a non-exportable
 // Key Vault key that signs organisation policy. No passwords or keys live in the console.
 //
 //   az deployment group create -g atestra -f main.bicep -p admins=you@example.com entraClientId=... entraClientSecret=...
@@ -43,7 +43,8 @@ param vnetAddressPrefix string = '10.42.0.0/16'
 param sessionSecret string = newGuid()
 
 var suffix = uniqueString(resourceGroup().id)
-var containerName = 'audit'
+var backupsContainerName = 'backups'
+var consoleContainerName = 'console'
 
 // ---------------------------------------------------------------- network
 
@@ -95,14 +96,15 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
   }
 }
 
-resource container 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+// Machines upload here with a SAS for this container only.
+resource backups 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
   parent: blobService
-  name: containerName
+  name: backupsContainerName
   properties: { publicAccess: 'None' }
 }
 
-resource immutability 'Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies@2023-05-01' = {
-  parent: container
+resource backupsImmutability 'Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies@2023-05-01' = {
+  parent: backups
   name: 'default'
   properties: {
     immutabilityPeriodSinceCreationInDays: retentionDays
@@ -110,17 +112,44 @@ resource immutability 'Microsoft.Storage/storageAccounts/blobServices/containers
   }
 }
 
-// Read everything; create only under atestra-console/; never delete.
-var blobs = 'Microsoft.Storage/storageAccounts/blobServices/containers/blobs'
-resource consoleStorageRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: container
-  name: guid(container.id, consoleIdentity.id, 'blob-contributor-scoped')
+// Only the console writes here: published policies, key approvals, admin activity.
+resource consoleRecords 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: consoleContainerName
+  properties: { publicAccess: 'None' }
+}
+
+resource consoleImmutability 'Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies@2023-05-01' = {
+  parent: consoleRecords
+  name: 'default'
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')
+    immutabilityPeriodSinceCreationInDays: retentionDays
+    allowProtectedAppendWrites: false
+  }
+}
+
+// The console reads backups only.
+resource consoleReadsBackups 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: backups
+  name: guid(backups.id, consoleIdentity.id, 'blob-reader')
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1') // Storage Blob Data Reader
+    principalId: consoleIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// In its own container the console can read and create, never delete.
+var blobs = 'Microsoft.Storage/storageAccounts/blobServices/containers/blobs'
+resource consoleWritesRecords 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: consoleRecords
+  name: guid(consoleRecords.id, consoleIdentity.id, 'blob-contributor-no-delete')
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe') // Storage Blob Data Contributor
     principalId: consoleIdentity.properties.principalId
     principalType: 'ServicePrincipal'
     conditionVersion: '2.0'
-    condition: '((!(ActionMatches{\'${blobs}/delete\'})) AND ((!(ActionMatches{\'${blobs}/write\'}) AND !(ActionMatches{\'${blobs}/add/action\'})) OR (@Resource[${blobs}:path] StringStartsWith \'atestra-console/\')))'
+    condition: '(!(ActionMatches{\'${blobs}/delete\'}))'
   }
 }
 
@@ -228,7 +257,9 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ATESTRA_ADMINS', value: admins }
             { name: 'ATESTRA_AUDITORS', value: auditors }
             { name: 'ATESTRA_STORAGE', value: 'azure_blob' }
-            { name: 'ATESTRA_AZURE_CONTAINER_URL', value: '${storage.properties.primaryEndpoints.blob}${containerName}' }
+            { name: 'ATESTRA_AZURE_CONTAINER_URL', value: '${storage.properties.primaryEndpoints.blob}${backupsContainerName}' }
+            { name: 'ATESTRA_CONSOLE_STORAGE', value: 'azure_blob' }
+            { name: 'ATESTRA_CONSOLE_AZURE_CONTAINER_URL', value: '${storage.properties.primaryEndpoints.blob}${consoleContainerName}' }
             { name: 'ATESTRA_SIGNER', value: 'azure_keyvault' }
             { name: 'ATESTRA_KMS_KEY_ID', value: signingKey.properties.keyUriWithVersion }
             { name: 'AZURE_CLIENT_ID', value: consoleIdentity.properties.clientId }
@@ -242,7 +273,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       scale: { minReplicas: 1, maxReplicas: 2 }
     }
   }
-  dependsOn: [consoleStorageRole, consoleKeyRole]
+  dependsOn: [consoleReadsBackups, consoleWritesRecords, consoleKeyRole]
 }
 
 resource auth 'Microsoft.App/containerApps/authConfigs@2024-03-01' = {
@@ -270,7 +301,7 @@ resource auth 'Microsoft.App/containerApps/authConfigs@2024-03-01' = {
 
 output consoleUrl string = 'https://${app.properties.configuration.ingress.fqdn}'
 output signInRedirectUri string = 'https://${app.properties.configuration.ingress.fqdn}/.auth/login/aad/callback'
-output backupTarget string = '${storage.properties.primaryEndpoints.blob}${containerName}'
+output backupTarget string = '${storage.properties.primaryEndpoints.blob}${backupsContainerName}'
 output storageAccount string = storage.name
 output policySigningKey string = signingKey.properties.keyUriWithVersion
 output vnetId string = vnet.id

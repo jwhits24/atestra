@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "15963345200732399291"
+      "templateHash": "13387669145516580001"
     }
   },
   "parameters": {
@@ -88,7 +88,8 @@
   },
   "variables": {
     "suffix": "[uniqueString(resourceGroup().id)]",
-    "containerName": "audit",
+    "backupsContainerName": "backups",
+    "consoleContainerName": "console",
     "blobs": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs"
   },
   "resources": [
@@ -164,7 +165,7 @@
     {
       "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
       "apiVersion": "2023-05-01",
-      "name": "[format('{0}/{1}/{2}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('containerName'))]",
+      "name": "[format('{0}/{1}/{2}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'))]",
       "properties": {
         "publicAccess": "None"
       },
@@ -175,30 +176,68 @@
     {
       "type": "Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies",
       "apiVersion": "2023-05-01",
-      "name": "[format('{0}/{1}/{2}/{3}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('containerName'), 'default')]",
+      "name": "[format('{0}/{1}/{2}/{3}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'), 'default')]",
       "properties": {
         "immutabilityPeriodSinceCreationInDays": "[parameters('retentionDays')]",
         "allowProtectedAppendWrites": false
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('containerName'))]"
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'))]",
+      "properties": {
+        "publicAccess": "None"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies",
+      "apiVersion": "2023-05-01",
+      "name": "[format('{0}/{1}/{2}/{3}', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'), 'default')]",
+      "properties": {
+        "immutabilityPeriodSinceCreationInDays": "[parameters('retentionDays')]",
+        "allowProtectedAppendWrites": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'))]"
       ]
     },
     {
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
-      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('containerName'))]",
-      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('containerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-contributor-scoped')]",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-reader')]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), '2023-01-31').principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName'))]",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-contributor-no-delete')]",
       "properties": {
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')]",
         "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), '2023-01-31').principalId]",
         "principalType": "ServicePrincipal",
         "conditionVersion": "2.0",
-        "condition": "[format('((!(ActionMatches{{''{0}/delete''}})) AND ((!(ActionMatches{{''{1}/write''}}) AND !(ActionMatches{{''{2}/add/action''}})) OR (@Resource[{3}:path] StringStartsWith ''atestra-console/'')))', variables('blobs'), variables('blobs'), variables('blobs'), variables('blobs'))]"
+        "condition": "[format('(!(ActionMatches{{''{0}/delete''}}))', variables('blobs'))]"
       },
       "dependsOn": [
         "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix')))]",
-        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('containerName'))]"
+        "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName'))]"
       ]
     },
     {
@@ -352,7 +391,15 @@
                 },
                 {
                   "name": "ATESTRA_AZURE_CONTAINER_URL",
-                  "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)), '2023-05-01').primaryEndpoints.blob, variables('containerName'))]"
+                  "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)), '2023-05-01').primaryEndpoints.blob, variables('backupsContainerName'))]"
+                },
+                {
+                  "name": "ATESTRA_CONSOLE_STORAGE",
+                  "value": "azure_blob"
+                },
+                {
+                  "name": "ATESTRA_CONSOLE_AZURE_CONTAINER_URL",
+                  "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)), '2023-05-01').primaryEndpoints.blob, variables('consoleContainerName'))]"
                 },
                 {
                   "name": "ATESTRA_SIGNER",
@@ -391,7 +438,8 @@
       "dependsOn": [
         "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix')))]",
         "[extensionResourceId(resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing'), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing'), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'crypto-user'))]",
-        "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('containerName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('containerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-contributor-scoped'))]",
+        "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('backupsContainerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-reader'))]",
+        "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24), 'default', variables('consoleContainerName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('prefix'))), 'blob-contributor-no-delete'))]",
         "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('prefix')))]",
         "[resourceId('Microsoft.KeyVault/vaults/keys', take(format('{0}-kv-{1}', parameters('prefix'), variables('suffix')), 24), 'policy-signing')]",
         "[resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24))]"
@@ -526,7 +574,7 @@
     },
     "backupTarget": {
       "type": "string",
-      "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)), '2023-05-01').primaryEndpoints.blob, variables('containerName'))]"
+      "value": "[format('{0}{1}', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('{0}logs{1}', parameters('prefix'), variables('suffix')), 24)), '2023-05-01').primaryEndpoints.blob, variables('backupsContainerName'))]"
     },
     "storageAccount": {
       "type": "string",

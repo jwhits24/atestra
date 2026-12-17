@@ -10,6 +10,6 @@ docker compose up -d --build
 
 Open http://localhost:4180. For anything beyond a local trial, put TLS in front of port 4180 (and keep `COOKIE_SECURE=true`).
 
-Storage: by default the console reads backups from `./data`, so point machines' `folder` backups at a share mounted there. Or set `ATESTRA_STORAGE=s3` with any S3-compatible bucket (MinIO, R2, Wasabi...). The console needs read access and permission to create objects under `atestra-console/`.
+Storage: by default the console reads backups from `./data`, so point machines' `folder` backups at a share mounted there. Or set `ATESTRA_STORAGE=s3` with any S3-compatible bucket (MinIO, R2, Wasabi...). The console only reads the backups; it keeps its own records (signed policies, key approvals, activity) in a separate Docker volume that machines can't reach.
 
 The policy signing key here is a file in a Docker volume. That's fine for a trial; for production use a cloud template, where the key lives in a key service and can't be copied.

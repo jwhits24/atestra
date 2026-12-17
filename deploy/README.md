@@ -24,7 +24,7 @@ Every cloud template follows the same design:
 - **Your sign-in.** Okta, Entra ID or Google, with MFA enforced by your identity provider. The console only sees a signed identity.
 - **Your keys.** The policy signing key is created in your key service and can't be exported. The console's identity can ask for signatures and nothing else.
 - **Your logs.** Backups are write-once for at least six months (EU AI Act Art. 19 and 26(6) ask for six months or more). Machines get a credential that can only add new files.
-- **Least privilege.** The console reads backups and can create, never overwrite or delete, its own records.
+- **Least privilege.** The console reads backups and can create, never overwrite or delete, its own records. Machines' credentials can't write the console's records: on Azure and Docker Compose they're in a separate container or volume, and on AWS and Google Cloud the machines' write permission covers only the `atestra/` prefix. The console also signs each of its records with the policy key and ignores any record it didn't sign.
 
 After deploying:
 

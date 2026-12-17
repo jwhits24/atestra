@@ -170,11 +170,12 @@ Resources:
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              - Effect: Allow
-                Action: 's3:ListBucket'
+              - Sid: ReadEveryVersionToSpotOverwrites
+                Effect: Allow
+                Action: ['s3:ListBucket', 's3:ListBucketVersions']
                 Resource: !GetAtt LogBucket.Arn
               - Effect: Allow
-                Action: 's3:GetObject'
+                Action: ['s3:GetObject', 's3:GetObjectVersion']
                 Resource: !Sub '${LogBucket.Arn}/*'
               - Sid: OwnRecordsCreateOnly
                 Effect: Allow

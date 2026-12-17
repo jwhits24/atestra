@@ -96,3 +96,25 @@ def describe(signer):
         return {'kind': signer.kind, 'key_id': signer.key_id, 'fingerprint': fingerprint(signer.public_pem())}
     except Exception as e:  # shown on the settings page; never fatal
         return {'kind': signer.kind, 'key_id': signer.key_id, 'error': type(e).__name__}
+
+
+class TrustAnchor:
+    """The organisation's policy key as the console's root of trust: it signs policies and console
+    records, and only things it signed are believed. The public key is fetched once and cached."""
+    def __init__(self, signer):
+        self.signer, self._pem = signer, None
+
+    def public_pem(self):
+        if self._pem is None: self._pem = self.signer.public_pem()
+        return self._pem
+
+    def fingerprint(self): return fingerprint(self.public_pem())
+
+    def sign_record(self, rec):
+        from .records import sign
+        return sign(rec, self.signer, self.public_pem())
+
+    def verify_record(self, rec):
+        from .records import verify_record
+        try: return verify_record(rec, self.public_pem())
+        except Exception: return False

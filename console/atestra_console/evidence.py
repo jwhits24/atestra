@@ -3,7 +3,6 @@ import io, json, time, zipfile
 
 from . import __version__
 from .index import safe
-from .policy import verify_signed
 
 README = """Atestra evidence pack
 =====================
@@ -18,6 +17,7 @@ What is inside
 - policies/           Every organisation policy published from the console, each signed by the
                       organisation's policy key (held in your cloud key service).
 - activity/           What admins did in the console: publishing policy, approving keys, exports.
+                      Each record is signed with the organisation's policy key.
 - CONTROLS.md         Which records support which control. Supporting evidence only: these
                       records do not by themselves make a system compliant with any standard.
 
@@ -27,6 +27,7 @@ How to check it yourself
   using the fingerprint from verification.json, ideally compared with one recorded elsewhere
   (for example the machine's first daily report).
 - Policies: python -m atestra_console verify-policy policies/<file> --fingerprint <policy key fingerprint>
+  (the fingerprint is in policies/INDEX.json; compare it with the one you recorded when you set up)
 """
 
 CONTROLS = """# Records and the controls they support
@@ -54,18 +55,18 @@ def build(index, policies, activity, who, source, now=None):
         summary = []
         for c in index.chains:
             st, why = index.status(c)
-            summary.append({'machine': c.machine, 'gateway_key_fingerprint': c.fingerprint, 'status': st, 'detail': why,
+            summary.append({'machine': c.machine, 'gateway_key_fingerprint': c.fingerprint or None, 'key_folder': c.folder_key, 'status': st, 'detail': why,
                             'receipts': len(c.receipts), 'backup_files': len(c.objects), 'last_backup': c.last_export, 'key_approval': c.approved})
             for k in c.objects:
-                z.writestr(f'backups/{safe(c.machine)}/{c.fingerprint[:16]}/{k.rsplit("/", 1)[-1]}', index.store.get(k))
+                z.writestr(f'backups/{safe(c.machine)}/{c.folder_key}/{k.rsplit("/", 1)[-1]}', index.store.get(k))
         z.writestr('verification.json', json.dumps({'generated_at': int(now), 'machines': summary}, indent=2))
         pol = []
         for k in policies.history():
-            data = index.store.get(k)
-            ok, why = verify_signed(json.loads(data))
-            pol.append({'file': k.rsplit('/', 1)[-1], 'signature_valid': ok, 'detail': why})
+            data = policies.store.get(k)
+            _, ok, why = policies.check_key(k)
+            pol.append({'file': k.rsplit('/', 1)[-1], 'signed_by_organisation_key': ok, 'detail': why})
             z.writestr(f'policies/{k.rsplit("/", 1)[-1]}', data)
-        z.writestr('policies/INDEX.json', json.dumps(pol, indent=2))
+        z.writestr('policies/INDEX.json', json.dumps({'organisation_policy_key_fingerprint': policies.anchor.fingerprint(), 'versions': pol}, indent=2))
         for k in activity.keys():
-            z.writestr(f'activity/{k.rsplit("/", 1)[-1]}', index.store.get(k))
+            z.writestr(f'activity/{k.rsplit("/", 1)[-1]}', activity.store.get(k))
     return buf.getvalue()

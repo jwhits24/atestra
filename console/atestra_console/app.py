@@ -36,17 +36,19 @@ def redirect(to): return Response('', '303 See Other', headers=[('Location', to)
 
 
 class Console:
-    def __init__(self, env=os.environ, store=None, signer=None, auth=None, clock=time.time):
+    def __init__(self, env=os.environ, store=None, signer=None, auth=None, clock=time.time, console_store=None):
         self.env, self.clock = env, clock
         self.store = store or storage_mod.from_env(env)
+        self.console_store = console_store or storage_mod.console_from_env(env, self.store)
         self.signer = signer or signer_mod.from_env(env)
+        self.anchor = signer_mod.TrustAnchor(self.signer)
         self.auth = auth or Auth(env)
         self.demo = self.auth.mode == 'demo'
         cp = env.get('ATESTRA_CONSOLE_PREFIX', 'atestra-console/')
-        self.index = Index(self.store, env.get('ATESTRA_BACKUP_PREFIX', 'atestra/'), cp,
+        self.index = Index(self.store, self.anchor, env.get('ATESTRA_BACKUP_PREFIX', 'atestra/'), self.console_store, cp,
                            int(env.get('ATESTRA_REFRESH_SECONDS', '60')), int(env.get('ATESTRA_STALE_HOURS', '48')), clock)
-        self.policies = PolicyStore(self.store, cp)
-        self.activity = Activity(self.store, cp, clock)
+        self.policies = PolicyStore(self.console_store, cp, self.anchor)
+        self.activity = Activity(self.console_store, cp, self.anchor, clock)
         self.secret = (env.get('ATESTRA_SESSION_SECRET') or secrets.token_hex(32)).encode()
         self.templates = {}
         for name in ('recommended', 'strict'):
@@ -134,13 +136,17 @@ class Console:
         tally = Counter(e['decision'] for e in recent)
         key, pol = self.policies.current()
         if pol:
-            ok, why = verify_signed(pol)
+            ok, why = verify_signed(pol, self.anchor.fingerprint())
             stopped = pol.get('revoked') is True
             pol_html = (f'<p>Version <strong>{h(pol.get("version"))}</strong>, {len(pol.get("rules", []))} rules. {h(why) if ok else tag("signature invalid", "bad")}</p>'
                         + (f'<p>{tag("Emergency stop is on", "bad")} Every tool call on machines with this policy installed is denied.</p>' if stopped else ''))
         else:
             pol_html = '<p>No policy published from the console yet. <a href="/policy">Publish one</a>.</p>'
         attention = [c for c in ix.chains if ix.status(c)[0] != 'ok']
+        forged = len(self.policies.untrusted()) + ix.forged_records
+        if forged:
+            pol_html += (f'<div class="banner-inline bad"><strong>{forged} record(s) in the console\'s storage were not signed by your policy key</strong> '
+                         'and are ignored. Something other than this console wrote there; check who can write to that storage.</div>')
         att = ''.join(f'<li>{tag(ix.status(c)[0], STATUS_TAG[ix.status(c)[0]])} <a href="/machines#{h(c.machine)}">{h(c.machine)}</a>: {h(ix.status(c)[1])}</li>' for c in attention[:10])
         denials = [e for e in ix.events if e['decision'] in ('DENIED', 'ASK_HUMAN')][:10]
         body = f'''
@@ -171,7 +177,7 @@ class Console:
                 action = (f'<form method="post" action="/machines/approve">{self.hidden(user)}<input type="hidden" name="machine" value="{h(c.machine)}">'
                           f'<input type="hidden" name="fingerprint" value="{h(c.fingerprint)}"><button class="btn-small">Approve key</button></form>')
             appr = (('automatic, first key seen' if c.approved['approved_by'] == 'console' else h(c.approved['approved_by'])) + f', {h(when(c.approved["approved_at"]))}') if c.approved else 'not approved'
-            rows += (f'<tr id="{h(c.machine)}"><td>{h(c.machine)}</td><td><code title="{h(c.fingerprint)}">{h(c.fingerprint[:16])}</code></td>'
+            rows += (f'<tr id="{h(c.machine)}"><td>{h(c.machine)}</td><td><code title="{h(c.label)}">{h(c.label[:16])}</code></td>'
                      f'<td>{tag(st, STATUS_TAG[st])}<div class="small">{h(why)}</div></td><td>{len(c.receipts)}</td>'
                      f'<td>{h(when(c.last_export))}</td><td>{h(when(c.last_activity))}</td><td class="small">{appr}</td><td>{action}</td></tr>')
         body = ('<p>One row per machine and gateway key, built from the backups in your storage. A machine is healthy when its backups verify as one unbroken signed chain, its key is approved, and it backed up recently.</p>'
@@ -220,16 +226,19 @@ class Console:
         events = self.filtered(q)[0]
         buf = io.StringIO(); w = csv.writer(buf)
         w.writerow(['time_utc', 'machine', 'gateway_key', 'receipt', 'kind', 'decision', 'tool', 'call', 'reasons', 'session', 'policy_sha256'])
-        clean = lambda s: ("'" + s) if str(s)[:1] in ('=', '+', '-', '@', '\t', '\r') else s  # no spreadsheet formulas
+        def clean(v):  # no spreadsheet formulas, whatever the field and however it is padded
+            v = '' if v is None else str(v)
+            v = v.replace('\r', ' ').replace('\n', ' ')
+            return "'" + v if v[:1] in ('=', '+', '-', '@', '\t', ' ', '|', '%') or v.lstrip()[:1] in ('=', '+', '-', '@') else v
         for e in events:
-            w.writerow([when(e['time']), clean(e['machine']), e['key'], e['seq'], e['kind'], e['decision'], clean(e['tool']), clean(e['summary']), clean('; '.join(e['reasons'])), clean(e['session']), e['policy']])
+            w.writerow([clean(x) for x in (when(e['time']), e['machine'], e['key'], e['seq'], e['kind'], e['decision'], e['tool'], e['summary'], '; '.join(e['reasons']), e['session'], e['policy'])])
         self.activity.record(user, 'export_audit_csv', rows=len(events)) if not self.demo else None
         return Response(buf.getvalue(), ctype='text/csv; charset=utf-8', headers=[('Content-Disposition', 'attachment; filename="atestra-audit.csv"')])
 
     def policy(self, user, role, q=None, draft=None, problems=None, notice='', **_):
         key, pol = self.policies.current()
         if pol:
-            ok, why = verify_signed(pol)
+            ok, why = verify_signed(pol, self.anchor.fingerprint())
             cur = (f'<p>{tag("signed", "ok") if ok else tag("signature invalid", "bad")} {h(why)}</p>'
                    f'<p>Version <strong>{h(pol.get("version"))}</strong>{" · " + tag("emergency stop on", "bad") if pol.get("revoked") else ""} · <a href="/policy/download">Download policy.json for your MDM</a></p>')
         else:
@@ -249,7 +258,12 @@ class Console:
 <h2>Emergency stop</h2><p>Publishes the current policy with <code>"revoked": true</code>. Once your MDM installs it, every Atestra tool call on those machines is denied until you publish a policy without it.</p>
 <form method="post" action="/policy/stop">{self.hidden(user)}<input type="hidden" name="on" value="{"0" if pol and pol.get("revoked") else "1"}">
 <button class="danger">{"Turn emergency stop off" if pol and pol.get("revoked") else "Turn emergency stop on"}</button></form>'''
-        hist = ''.join(f'<li><a href="/policy/download?key={urllib.parse.quote(k)}">{h(k.rsplit("/", 1)[-1])}</a></li>' for k in self.policies.history()[:50])
+        hist = ''
+        for k in self.policies.history()[:50]:
+            _, ok, why = self.policies.check_key(k)
+            name = h(k.rsplit('/', 1)[-1])
+            hist += (f'<li><a href="/policy/download?key={urllib.parse.quote(k)}">{name}</a></li>' if ok
+                     else f'<li>{name} {tag("ignored: not signed by your policy key", "bad")} <span class="small">{h(why)}</span></li>')
         body = f'''<p>The organisation policy is installed on each machine by your MDM at <code>/Library/Application Support/Atestra/policy.json</code> (macOS) or <code>/etc/atestra/policy.json</code> (Linux). The console signs each version with your policy key in your cloud's key service and keeps every version.</p>
 <h2>Current policy</h2>{cur}{edit}<h2>History</h2>{"<ul>" + hist + "</ul>" if hist else "<p>No versions yet.</p>"}'''
         return self.ok('Policy', body, user, role, '/policy')
@@ -284,8 +298,8 @@ class Console:
 
     def policy_download(self, user, role, q, **_):
         key = q.get('key', [''])[0] or self.policies.current()[0]
-        if not key or key not in self.policies.history(): return Response('no such policy', '404 Not Found', 'text/plain')
-        return Response(self.store.get(key), ctype='application/json', headers=[('Content-Disposition', 'attachment; filename="policy.json"')])
+        if not key or key not in {k for k, _ in self.policies.trusted()}: return Response('no such signed policy', '404 Not Found', 'text/plain')
+        return Response(self.console_store.get(key), ctype='application/json', headers=[('Content-Disposition', 'attachment; filename="policy.json"')])
 
     def evidence(self, user, role, **_):
         body = f'''<p>One zip with everything an auditor needs, checkable offline without this console:</p>
@@ -303,8 +317,12 @@ class Console:
         return Response(data, ctype='application/zip', headers=[('Content-Disposition', f'attachment; filename="{name}"')])
 
     def activity_page(self, user, role, **_):
-        rows = ''.join(f'<tr><td>{h(when(a.get("at")))}</td><td>{h(a.get("who"))}</td><td>{h(a.get("action"))}</td>'
-                       f'<td class="wrapcell small"><code>{h(json.dumps({k: v for k, v in a.items() if k not in ("at", "who", "action")}))}</code></td></tr>'
+        from .records import SIG
+        hide = ('at', 'who', 'action', 'verified', SIG)
+        when_ = lambda v: when(v) if isinstance(v, int) else '?'
+        rows = ''.join(f'<tr><td>{h(when_(a.get("at")))}</td><td>{h(a.get("who"))}</td><td>{h(a.get("action"))}'
+                       f'{"" if a["verified"] else " " + tag("forged: not signed by your policy key", "bad")}</td>'
+                       f'<td class="wrapcell small"><code>{h(json.dumps({k: v for k, v in a.items() if k not in hide}, default=str))}</code></td></tr>'
                        for a in self.activity.recent())
         body = ('<p>Every change and export made in this console. Records are write-once in your storage.</p>'
                 + (f'<div class="scroll"><table><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>{rows}</tbody></table></div>' if rows else '<p>Nothing yet.</p>'))
@@ -315,7 +333,8 @@ class Console:
         snippet = json.dumps({'pluginConfigs': {'atestra@atestra': {'options': self.rollout_options()}}}, indent=2)
         body = f'''<p>The console is configured by its deployment (environment variables in your template), not from this page.</p>
 <table class="kv"><tbody>
-<tr><th>Storage</th><td>{h(self.store.describe())}, backups under <code>{h(self.index.backup_prefix)}</code></td></tr>
+<tr><th>Backups</th><td>{h(self.store.describe())}, under <code>{h(self.index.backup_prefix)}</code></td></tr>
+<tr><th>Console records</th><td>{h(self.console_store.describe())}{"" if self.console_store is not self.store else " (same storage: machines' credentials must not be able to write under the console prefix)"}</td></tr>
 <tr><th>Policy signing key</th><td>{h(s["kind"])}: <code>{h(s["key_id"])}</code><br>Fingerprint <code>{h(s.get("fingerprint", "unavailable: " + s.get("error", "")))}</code></td></tr>
 <tr><th>Sign-in</th><td>{h(self.auth.mode)}</td></tr>
 <tr><th>Admins</th><td>{h(", ".join(self.auth.admins) or "none")}</td></tr>

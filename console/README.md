@@ -28,8 +28,10 @@ Roles: **admins** (`ATESTRA_ADMINS`) can publish policy and approve keys; **audi
 ## How it keeps its own records honest
 
 - **Stateless.** Everything comes from your storage: machine backups under `atestra/`, the console's own records under `atestra-console/` (policies, key approvals, activity). Restart or redeploy it at will.
+- **Machines can't write the console's records.** Keep them where machines' credentials don't reach: a separate container or folder (`ATESTRA_CONSOLE_STORAGE`, as the Azure and Docker Compose templates do), or the same bucket with machines limited to the `atestra/` prefix (as the AWS and Google Cloud templates do).
+- **Only what your key signed counts.** Every policy version, key approval and activity record is signed with your organisation's policy key. A policy signed by any other key is never current or downloadable, a forged approval never approves a key, and the Overview and Admin activity pages flag anything unsigned.
 - **Create-only writes.** The console never overwrites or deletes. Each template gives it write access to `atestra-console/` only and turns on write-once retention, so even a compromised console can't rewrite history.
-- **Nothing trusted until it verifies.** Receipts count only when their machine's backups verify end to end. The first valid key seen for a machine is approved automatically and recorded; any later key waits for an admin.
+- **Nothing trusted until it verifies.** Every backup file must verify on its own before it counts, so an unsigned or malformed file can only mark its machine broken; it can't change a fingerprint, a backup time or the rest of the organisation's view. On S3 the console reads each file's first version and flags any file whose content was replaced later. A machine's first key is approved automatically only if that machine has never had an approved key and shows exactly one; any other key waits for an admin.
 - **Signed policy.** Each version carries an `_atestra_signature` block (ECDSA P-256 from AWS KMS, Cloud KMS or Key Vault). Check any copy offline:
 
   ```
@@ -53,7 +55,8 @@ Set by your deployment template as environment variables.
 | `ATESTRA_BUCKET`, `ATESTRA_S3_REGION`, `ATESTRA_S3_ENDPOINT` | Bucket (S3 and GCS); region and endpoint for S3-compatible services |
 | `ATESTRA_AZURE_CONTAINER_URL` | `https://ACCOUNT.blob.core.windows.net/CONTAINER` |
 | `ATESTRA_STORAGE_PATH` | For `folder`, default `/data` |
-| `ATESTRA_SIGNER` | `aws_kms`, `gcp_kms`, `azure_keyvault`, or `file` (local trials only) |
+| `ATESTRA_CONSOLE_STORAGE` and `ATESTRA_CONSOLE_BUCKET`, `ATESTRA_CONSOLE_AZURE_CONTAINER_URL`, `ATESTRA_CONSOLE_STORAGE_PATH` | Optional separate storage for the console's own records, same forms as above. Default: the backups storage |
+| `ATESTRA_SIGNER` | `aws_kms`, `gcp_kms`, `azure_keyvault`, or `file` (local trials only). This key is also the console's root of trust: changing it makes earlier records show as unsigned |
 | `ATESTRA_KMS_KEY_ID` | KMS key ARN, Cloud KMS key version name, or Key Vault key URL |
 | `ATESTRA_SESSION_SECRET` | Secret for form tokens; the templates generate it |
 | `ATESTRA_BACKUP_PREFIX`, `ATESTRA_CONSOLE_PREFIX` | Defaults `atestra/` and `atestra-console/` |
@@ -64,7 +67,7 @@ Cloud credentials come from the platform's workload identity (ECS task role, Clo
 ## Limits
 
 - **Machines vouch for themselves.** Each machine's gateway key is a software key on that machine. The console proves a machine's history wasn't edited after upload and shows when a history restarts; it can't prove a machine's records are complete if someone with that machine's account stops Atestra. Gaps and stale machines are how that shows up.
-- **The write credential is shared.** Machines upload with one write-only key that employees can read from managed settings. With write-once storage they can't change or delete anything, but they could upload junk that shows up as a broken or extra machine. Investigate anything unexpected.
+- **The write credential is shared.** Machines upload with one write-only key that employees can read from managed settings. With write-once storage they can't change or delete backups, and they can't write the console's records, but they could upload junk that shows up as a broken machine or a new machine with a self-made key. Investigate anything unexpected.
 - **Policy reaches machines through your MDM.** The plugin reads the installed file and does not yet check `_atestra_signature` itself; until it does, the file's protection on the machine is its root-only permissions. Emergency stop takes effect when your MDM installs the new file.
 - **Scale.** The console reads every backup into memory on start and every minute after. That suits hundreds of machines, not tens of thousands.
 - **Tested** against generated backups and real plugin backups, with the local signer, and AWS KMS against a local emulator. It has not yet been run against live AWS, Google Cloud or Azure, and has not had a security audit.

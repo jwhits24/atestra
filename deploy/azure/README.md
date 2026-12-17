@@ -4,9 +4,9 @@
 
 - **Console:** a Container App in an *internal* Container Apps environment on a new virtual network, with a private DNS zone so the network resolves it. It has no public address.
 - **Sign-in:** Container Apps built-in authentication with Entra ID. Every request without a valid sign-in is sent to Entra; enforce MFA with Conditional Access. (Okta or Google work too as a custom OpenID Connect provider in the same settings.)
-- **Logs:** a storage account (TLS 1.2+, no public access) with an `audit` container under a time-based immutability policy (default 190 days).
+- **Logs:** a storage account (TLS 1.2+, no public access) with two containers under a time-based immutability policy (default 190 days): `backups`, where machines upload, and `console`, which only the console can write (published policies, key approvals, admin activity). Machines' credentials never reach the console's container.
 - **Policy signing key:** a Key Vault (RBAC, purge protection) with a non-exportable EC P-256 key.
-- **Console identity:** a user-assigned managed identity that can read the container, create blobs only under `atestra-console/`, never delete, and use the key only to sign.
+- **Console identity:** a user-assigned managed identity that can read `backups`, read and create (never delete) in `console`, and use the key only to sign.
 
 ## 1. Register the sign-in app
 
@@ -33,8 +33,9 @@ az deployment group create -g atestra -f main.bicep -p \
 1. Add the `signInRedirectUri` output as a web redirect URI on the app registration:
    `az ad app update --id <appId> --web-redirect-uris <signInRedirectUri>`
 2. Reach the console from the virtual network: peer it with your hub or VPN network and link the private DNS zone there, or connect through Azure Bastion.
-3. Create the machines' credential: a container SAS with **create** and **write** only, e.g.
-   `az storage container generate-sas --account-name <storageAccount> -n audit --permissions cw --expiry 2027-12-31 --auth-mode key`
+3. Create the machines' credential: a SAS for the `backups` container only, with **create** and **write** only, e.g.
+   `az storage container generate-sas --account-name <storageAccount> -n backups --permissions cw --expiry 2027-12-31 --auth-mode key`
+   Never issue a SAS for the `console` container or for the whole account.
    Put it in Atestra's managed settings with `backup_type: azure_blob` and `backup_target: <backupTarget output>`.
 4. Open the `consoleUrl` output and follow [the steps after deploying](../README.md).
 
