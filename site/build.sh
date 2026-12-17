@@ -39,7 +39,7 @@ cat > "$SITE/public/marketplace.json" <<JSON
   "plugins": [
     {
       "name": "atestra",
-      "description": "Sign, policy-check and receipt every Claude Code tool call. Open-source research prototype.",
+      "description": "Sign, policy-check and receipt every Claude Code tool call. Open source, Apache-2.0.",
       "source": { "source": "archive", "url": "https://atestra.io/plugin/$ZIP", "sha256": "$SHA" }
     }
   ]
