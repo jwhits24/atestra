@@ -20,7 +20,7 @@ It does not defend against a person or program that already has full control of 
 - **Secrets stay out of the log.** Tokens, passwords (including `curl -u`, `mysql -p`, `sshpass -p`, `PGPASSWORD`), bearer and basic auth headers, URL credentials and PEM private keys are masked in receipt summaries and error excerpts. The SHA-256 of the full input is still recorded.
 - **Every decision gets a closing receipt where Claude Code allows it**: EXECUTED, FAILED, or REFUSED_BY_CLAUDE_CODE (auto mode denials, via the PermissionDenied hook).
 - **Offline verification.** `export` produces a bundle with a signed checkpoint (count and head hash); `verify-export --fingerprint` detects edits, reordering, removal and truncation against a pinned key.
-- **Pinned dependencies.** Atestra's private venv is held to `cryptography==51.0.1` and `mcp==2.3.0` and is rebuilt at session start if it drifts (for example after an upgrade from 0.3.0). A system Python is used only if its `cryptography` is 42 or newer.
+- **Pinned dependencies.** Atestra's private venv is held to `cryptography==51.0.1` and `mcp==2.3.0` and is rebuilt at session start if it drifts. Pins are checked daily against PyPI's security advisories and moved in a patch release when a fix is out (see README, Updates and patching) (for example after an upgrade from 0.3.0). A system Python is used only if its `cryptography` is 42 or newer.
 - **Hook input never touches disk.** The launcher pipes it straight to the gateway; only the decision is buffered, inside the 0700 data folder.
 
 ## Known limitations

@@ -22,7 +22,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-VERSION = '1.0.0'
+VERSION = '1.3.0'
 AUDIENCE = 'atestra-claude-code-v1'
 ASSURANCE = 'software_demo_only'
 CHALLENGE_TTL = 60
@@ -59,23 +59,97 @@ def verify(public, payload, signature):
 # ---------------------------------------------------------------- redaction
 # Receipts keep a short human-readable summary of each call. Credentials that appear in a command
 # are masked before anything is written; the full input is still bound by its SHA-256.
+# In the pattern table below, a quoted value runs to its closing quote, skipping backslash-escaped quotes
+# inside "...", and to the end of the text if the quote never closes.
+_DQ = r'"(?:[^"\\]|\\[\s\S])*(?:"|$)'
+_SQ = r"'[^']*(?:'|$)"
+_Q = f'(?:{_DQ}|{_SQ})'
 _REDACTIONS = [
     (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)', re.S), '[REDACTED PRIVATE KEY]'),
     (re.compile(r'(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{8,}'), r'\1 [REDACTED]'),
-    (re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*)(?:"[^"]*"|\'[^\']*\'|[^\s"\'&;|]{4,})'), r'\1[REDACTED]'),
-    (re.compile(r'(?i)(--(?:password|token|api-key|secret)[= ]\s*)(?:"[^"]*"|\'[^\']*\'|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*)(?:' + _Q + r'|[^\s"\'&;|]{4,})'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)(--(?:password|token|api-key|secret)[= ]\s*)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
     (re.compile(r'\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,}|glpat-[\w-]{20,}|AIza[\w-]{30,})'), '[REDACTED]'),
     (re.compile(r'(://[^/\s:@]+:)[^@\s]+@'), r'\1[REDACTED]@'),
-    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)"[^":]*:)[^"]*'), r'\1[REDACTED]'),
+    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)"(?:[^":\\]|\\[\s\S])*:)(?:[^"\\]|\\[\s\S])*'), r'\1[REDACTED]'),
     (re.compile(r"(\s(?:-u\s*|--user[= ]\s*)'[^':]*:)[^']*"), r'\1[REDACTED]'),
-    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)["\']?[^\s:"\']+:)(?:\'[^\']*\'|"[^"]*"|[^\s"\']+["\']?)'), r'\1[REDACTED]'),
-    (re.compile(r'(\b(?:mysql\w*|mariadb\w*)\b[^|;&\n]*?\s-p)(?!\s)(?:\'[^\']*\'|"[^"]*"|\S+)'), r'\1[REDACTED]'),
-    (re.compile(r'(\bsshpass\s+-p\s*)(?:\'[^\']*\'|"[^"]*"|\S+)'), r'\1[REDACTED]'),
-    (re.compile(r'(?i)(PGPASSWORD=|MYSQL_PWD=)(?:\'[^\']*\'|"[^"]*"|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)["\']?[^\s:"\']+:)(?:' + _Q + r'|[^\s"\']+["\']?)'), r'\1[REDACTED]'),
+    (re.compile(r'(\b(?:mysql\w*|mariadb\w*)\b[^|;&\n]*?\s-p)(?!\s)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(\bsshpass\s+-p\s*)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)(PGPASSWORD=|MYSQL_PWD=)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
 ]
+
+_OPS = ' \t\r\n;&|()<>`'
+_KEYNAME = re.compile(r'(?i)(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*$')
+_KEYVAL = re.compile(r'(?i)^(.*?(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|auth|credential)[\w-]*["\']?\s*[=:]\s*)(.*)$', re.S)
+_FLAG_NEXT = {'--password', '--passwd', '--token', '--api-key', '--secret', '-u', '--user'}
+
+def _shell_words(s):
+    """Split text into words the way a POSIX shell does: quotes, backslash escapes and backslash-newline
+    continuations (outside quotes and inside "..."). Yields (start, end, value) with the raw span. An
+    unclosed quote runs to the end of the text, so whatever follows it is treated as part of that word."""
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if c in ' \t\r\n': i += 1; continue
+        if c in _OPS: yield i, i + 1, c; i += 1; continue
+        start, val = i, []
+        while i < n and s[i] not in _OPS:
+            c = s[i]
+            if c == '\\':
+                if i + 1 < n and s[i + 1] != '\n': val.append(s[i + 1])
+                i += 2
+            elif c == "'":
+                j = s.find("'", i + 1); j = n if j < 0 else j
+                val.append(s[i + 1:j]); i = j + 1
+            elif c == '"':
+                i += 1
+                while i < n and s[i] != '"':
+                    if s[i] == '\\' and i + 1 < n:
+                        if s[i + 1] == '\n': i += 2; continue
+                        if s[i + 1] in '"\\$`': val.append(s[i + 1]); i += 2; continue
+                    val.append(s[i]); i += 1
+                i += 1
+            else:
+                val.append(c); i += 1
+        yield start, min(i, n), ''.join(val)
+
+def _mask_words(text):
+    """Mask credentials argument by argument, after splitting the text as the shell would, so quoting,
+    escapes and line breaks can't move where a password starts or ends."""
+    words = list(_shell_words(text))
+    out, last, ctx = [], 0, set()
+    for k, (a, b, v) in enumerate(words):
+        prev = words[k - 1][2] if k else ''
+        prev2 = words[k - 2][2] if k > 1 else ''
+        base = v.rsplit('/', 1)[-1].lower()
+        if re.match(r'(?:mysql|mariadb)\w*$', base): ctx.add('mysql')
+        if base == 'sshpass': ctx.add('sshpass')
+        rep = None
+        if prev.lower() in _FLAG_NEXT or (prev == '-p' and ctx & {'sshpass'}) \
+                or (prev.lower() in ('bearer', 'basic', 'token') and len(v) >= 8) or (prev in ('=', ':') and _KEYNAME.search(prev2)) \
+                or (prev[-1:] in ('=', ':') and _KEYNAME.search(prev[:-1])):
+            if prev.lower() in ('-u', '--user'):
+                if ':' in v: rep = v.split(':', 1)[0] + ':[REDACTED]'
+            else: rep = '[REDACTED]'
+        elif re.match(r'(?i)--(?:user)=', v) and ':' in v: rep = v.split(':', 1)[0] + ':[REDACTED]'
+        elif ctx & {'mysql', 'sshpass'} and v.startswith('-p') and len(v) > 2: rep = '-p[REDACTED]'
+        elif v.startswith('-u') and ':' in v and len(v) > 2: rep = v.split(':', 1)[0] + ':[REDACTED]'
+        else:
+            m = _KEYVAL.match(v)
+            if m and m.group(2): rep = m.group(1) + '[REDACTED]'
+        if rep is not None:
+            out.append(text[last:a]); out.append(rep); last = b
+    out.append(text[last:])
+    return ''.join(out)
 
 def redact(text):
     text = str(text)
+    # First by shell argument (exact boundaries), then the pattern table over the result for anything
+    # that isn't a shell command (JSON, error output, PEM blocks, tokens with a known format). Each
+    # pass can only mask more.
+    text = _mask_words(text)
+    text = re.sub(r'(?<!\\)((?:\\\\)*)\\\r?\n', r'\1', text)
     for pattern, repl in _REDACTIONS: text = pattern.sub(repl, text)
     return text
 
@@ -163,10 +237,13 @@ def merge_org_policy(policy):
         return {**policy, '_org_error': f'organisation policy {path} could not be read ({type(e).__name__})'}
     rules = [r for r in org.get('rules', []) if isinstance(r, dict) and r.get('decision') in ('deny', 'ask')]
     caps = [c for c in (policy.get('max_calls_per_session'), org.get('max_calls_per_session')) if isinstance(c, int)]
-    return {**policy, 'rules': rules + policy.get('rules', []),
+    out = {**policy, 'rules': rules + policy.get('rules', []),
             'revoked': bool(policy.get('revoked')) or bool(org.get('revoked')),
             'max_calls_per_session': min(caps) if caps else None,
             '_org_policy': str(path), '_org_policy_sha256': sha256_hex(path.read_bytes())}
+    # A per-role org file (from orgmap.py settings) names its role, so MDM-deployed roles show in receipts too.
+    if isinstance(org.get('role'), str) and org['role'].strip(): out['_org_role'] = org['role'].strip()
+    return out
 
 def load_policy(d):
     p = d / 'policy.json'
@@ -183,7 +260,30 @@ def load_policy(d):
             policy = {**policy, 'rules': rules + policy.get('rules', [])}
         except (ValueError, OSError):
             pass
-    return merge_org_policy(policy)
+    return apply_role(merge_org_policy(policy))
+
+def apply_role(policy):
+    """ATESTRA_ROLE, set per IdP group by the admin's managed settings, adds that role's deny/ask rules.
+    Unset means a personal install: no role. An unknown role or an unreadable catalog fails closed."""
+    role = (os.environ.get('ATESTRA_ROLE') or '').strip()
+    org_role = policy.pop('_org_role', None)
+    if org_role and not role:
+        return {**policy, 'role': org_role}  # the org file already carries the role's rules
+    if not role: return policy
+    if org_role and org_role != role:
+        # The environment must never pick a looser role than the one the admin installed: a person decides.
+        return {**policy, 'role': f'conflict:{org_role}|{role}', 'rules': [
+            {'tools': '.*', 'match': '.', 'decision': 'ask',
+             'reason': f'ATESTRA_ROLE {role!r} differs from the installed organisation policy role {org_role!r}, so a person must decide'}]
+            + policy.get('rules', [])}
+    try:
+        import importlib.util  # load by path, so nothing earlier on sys.path can stand in for it
+        spec = importlib.util.spec_from_file_location('atestra_orgmap', Path(__file__).resolve().parent / 'orgmap.py')
+        orgmap = importlib.util.module_from_spec(spec); spec.loader.exec_module(orgmap)
+        rules = orgmap.role_rules(orgmap.load_catalog(), role)
+    except Exception as e:  # unknown role, missing or broken catalog: a person decides every call
+        rules = [{'tools': '.*', 'match': '.', 'decision': 'ask', 'reason': f'Atestra role {role!r} could not be loaded ({type(e).__name__}), so a person must decide'}]
+    return {**policy, 'role': role, 'rules': rules + policy.get('rules', [])}
 
 class Store:
     def __init__(self, d):
@@ -229,11 +329,13 @@ def protected_spellings(d):
                     out |= {rel, '~/' + rel, '$HOME/' + rel, '${HOME}/' + rel}
     return {o.lower() for o in out if len(o) > 3}
 
-_SAFE_CLI = re.compile(r'^[ \t]*(?:sh|bash)[ \t]+"?([^"\s;&|`$()<>*?]+)/scripts/run\.sh"?[ \t]+(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status)'
+_SAFE_CMDS = '(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status|update-check)'
+_SAFE_CLI = re.compile(r'^[ \t]*(?:sh|bash)[ \t]+"?([^"\s;&|`$()<>*?]+)/scripts/run\.sh"?[ \t]+' + _SAFE_CMDS +
                        r'((?:[ \t]+(?:"[^"\r\n;&|`$()<>*?]*"|[^\s"\'\\;&|`$()<>*?]+))*)[ \t]*$')
 
 # Sends the log to destinations the user configured. Allowed to name Atestra's folders, but a person approves it.
-_SEND_CLI = re.compile(_SAFE_CLI.pattern.replace('(?:audit|verify|export|verify-export|policy|status|status-json|delivery-status)', '(?:delivery-now|delivery-request)'))
+_SEND_CLI = re.compile(_SAFE_CLI.pattern.replace(_SAFE_CMDS, '(?:delivery-now|delivery-request)', 1))
+assert '(?:delivery-now|delivery-request)' in _SEND_CLI.pattern
 
 def is_read_only_cli(cmd, pattern=_SAFE_CLI):
     """Atestra's own read-only commands (what the /atestra skills run) may name its folders."""
@@ -275,17 +377,24 @@ def _glob_names(command, targets, cwd=None):
         if new == text: break
         text = new
     tokens = [t for t in re.split(r'[\s;&|<>(){}=,:`]+', text) if t]
-    cur = os.path.normpath(cwd).lower() if cwd else None
-    bases = {cur} if cur else set()
-    for i, t in enumerate(tokens[:4096]):  # follow `cd DIR` in order (linear: one current dir, as the shell has)
-        if t == 'cd' and i + 1 < len(tokens):
-            nxt = tokens[i + 1]
-            for h in ('${home}', '$home', '~'):
-                if nxt == h or nxt.startswith(h + '/'): nxt = next(iter(homes)) + nxt[len(h):]
-            if nxt.startswith('/'): cur = os.path.normpath(nxt)
-            elif cur: cur = os.path.normpath(cur + '/' + nxt)
-            else: continue
-            bases.add(cur)
+    has_glob = any(re.search(r'[*?\[]', t) for t in tokens)
+    if not has_glob: return None
+    if len(tokens) > 4096: return 'ask'   # too long to follow every `cd`: a person decides
+    # Follow `cd DIR` conservatively. A cd may run in a subshell, after `||`, or inside `bash -c`, so an
+    # earlier directory stays possible: keep every directory the command could be in, not just the last.
+    possible = {os.path.normpath(cwd).lower()} if cwd else set()
+    unknown = False
+    for i, t in enumerate(tokens):
+        if t not in ('cd', 'pushd', 'popd'): continue
+        possible |= homes                       # a bare `cd` goes home
+        nxt = tokens[i + 1] if i + 1 < len(tokens) and t != 'popd' else ''
+        for h in ('${home}', '$home', '~'):
+            if nxt == h or nxt.startswith(h + '/'): nxt = next(iter(homes)) + nxt[len(h):]
+        if t == 'popd' or nxt.startswith(('$', '-')): unknown = True; continue
+        if nxt.startswith('/'): possible.add(os.path.normpath(nxt))
+        else: possible |= {os.path.normpath(c + '/' + nxt) for c in possible}
+        if len(possible) > 64: return 'ask'
+    bases = possible
     verdict = None
     for tok in tokens:
         if not re.search(r'[*?\[]', tok): continue
@@ -293,6 +402,7 @@ def _glob_names(command, targets, cwd=None):
         for h in ('${home}', '$home', '~'):
             if tok == h or tok.startswith(h + '/'): variants = {home + tok[len(h):] for home in homes}
         if not variants:
+            if not tok.startswith('/') and unknown and _DESTRUCTIVE.search(text): verdict = 'ask'
             variants = {tok} if tok.startswith('/') else {b + '/' + tok for b in bases}
         for v in variants:
             psegs = [x for x in os.path.normpath(v).split('/') if x and x != '.']   # resolve ../ like the shell
@@ -497,6 +607,7 @@ class Gateway:
                     'agent_signature': signature, 'key_assurance': agent[2],
                     'policy_sha256': sha256_hex(canonical(self.policy)), 'timestamp': now,
                 }
+                if self.policy.get('role'): body['role'] = self.policy['role']
                 receipt = self._append(db, body, action['session'], action.get('tool_use_id'), action['tool'])
                 db.execute('COMMIT')
                 return receipt
@@ -718,6 +829,7 @@ def cmd_status(args):
     print(f'Data: {d}')
     print(f"Gateway receipt key fingerprint: {fingerprint(public_pem(gw.key.public_key()))}")
     print(f"Kill switch: {'ON (all tool calls denied)' if gw.policy.get('revoked') else 'off'}")
+    print(f"Role: {gw.policy.get('role') or 'none (personal install; set by your admin through ATESTRA_ROLE)'}")
     print(f'Assurance: {ASSURANCE}')
 
 def cmd_status_json(args):
@@ -739,7 +851,54 @@ def cmd_status_json(args):
                            'reasons': b['reasons']})
     print(json.dumps({'version': VERSION, 'on': not gw.policy.get('revoked'), 'org_policy': gw.policy.get('_org_policy'), 'chain_valid': ok, 'receipts': len(rs),
                       'session_counts': counts, 'recent': recent, 'policy_sha256': sha256_hex(canonical(gw.policy))[:12],
-                      'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE}))
+                      'key_fingerprint': fingerprint(pub)[:16], 'assurance': ASSURANCE, 'role': gw.policy.get('role')}))
+
+UPDATE_URL = 'https://raw.githubusercontent.com/jwhits24/atestra/main/.claude-plugin/plugin.json'
+PYPI_URL = 'https://pypi.org/pypi'
+
+def _vkey(v):
+    return tuple(int(x) if x.isdigit() else -1 for x in re.split(r'[.+-]', str(v)))
+
+def _get_json(url, timeout=8):
+    import urllib.request
+    req = urllib.request.Request(url, headers={'Accept': 'application/json', 'User-Agent': f'atestra/{VERSION}'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+def update_report(fetch=_get_json, installed=None):
+    """Read-only: newest published Atestra version, and PyPI advisories against the packages this Python has."""
+    from importlib.metadata import version as pkg_version, PackageNotFoundError
+    rep = {'installed': VERSION, 'latest': None, 'update_available': False, 'packages': [], 'errors': []}
+    try:
+        rep['latest'] = str(fetch(UPDATE_URL)['version'])
+        rep['update_available'] = _vkey(rep['latest']) > _vkey(VERSION)
+    except Exception as e:
+        rep['errors'].append(f'could not read the latest Atestra version: {type(e).__name__}')
+    for name in ('cryptography', 'mcp'):
+        try: have = installed[name] if installed is not None else pkg_version(name)
+        except (KeyError, PackageNotFoundError): continue
+        if not have: continue
+        entry = {'name': name, 'version': have, 'advisories': []}
+        try:
+            vulns = fetch(f'{PYPI_URL}/{name}/{have}/json').get('vulnerabilities') or []
+            entry['advisories'] = [{'id': v.get('id'), 'fixed_in': v.get('fixed_in') or []} for v in vulns if not v.get('withdrawn')]
+        except Exception as e:
+            entry['error'] = type(e).__name__
+            rep['errors'].append(f'could not check {name} {have} for advisories: {type(e).__name__}')
+        rep['packages'].append(entry)
+    return rep
+
+def cmd_update_check(args):
+    rep = update_report()
+    if '--json' in args: print(json.dumps(rep)); return 0
+    print(f"Atestra installed: {rep['installed']}")
+    if rep['latest']:
+        print(f"Latest published: {rep['latest']}" + ('  (update available)' if rep['update_available'] else '  (up to date)'))
+    for p in rep['packages']:
+        adv = ', '.join(f"{a['id']} (fixed in {', '.join(a['fixed_in']) or 'no release yet'})" for a in p['advisories'])
+        print(f"{p['name']} {p['version']}: " + (f'ADVISORY {adv}' if adv else 'check failed' if p.get('error') else 'no known advisories'))
+    for e in rep['errors']: print(f'Note: {e}')
+    return 0
 
 def _delivery():
     """Load scripts/delivery.py by its exact path (run.sh runs Python with -I, so the script folder isn't on sys.path)."""
@@ -775,7 +934,8 @@ def main(argv):
         if not fn: print(f'unknown command {cmd}', file=sys.stderr); return 2
         return fn(rest) or 0
     fn = {'audit': cmd_audit, 'verify': cmd_verify, 'export': cmd_export, 'verify-export': cmd_verify_export,
-          'policy': cmd_policy, 'status': cmd_status, 'status-json': cmd_status_json}.get(cmd)
+          'policy': cmd_policy, 'status': cmd_status, 'status-json': cmd_status_json,
+          'update-check': cmd_update_check}.get(cmd)
     if not fn: print(f'unknown command {cmd}', file=sys.stderr); return 2
     return fn(rest) or 0
 

@@ -1,6 +1,29 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 — 2026-12-17
+
+- Org mapping: roles from your identity provider. `scripts/orgmap.py` maps SCIM or CSV directory exports (groups, department, title, userType) to a catalog of nine restrict-only roles (`roles/catalog.json`), flags separation-of-duties conflicts, writes one Claude Code managed-settings configuration per role for group-based rollout, an access review CSV, and joiner/mover/leaver diffs. The plugin applies `ATESTRA_ROLE` and records the role in every receipt; an unknown role asks about every call. See docs/ORG-MAPPING.md.
+
+## 1.2.0 — 2026-12-17
+
+- New `/atestra:update` command: shows the installed and latest Atestra versions and any PyPI security advisories against the installed `cryptography` and `mcp`, with safe update steps. Read-only; it only contacts the network when you run it.
+- Daily maintenance: a scheduled GitHub Actions check (pinned-package advisories, new releases, Claude Code releases, canary tests on the newest dependencies) and a Claude Code routine (`maintenance/DAILY-ROUTINE.md`) that prepares tested patch pull requests for a maintainer to merge. Never merges on its own.
+- `maintenance/bump.py` moves dependency pins and the version everywhere they appear and writes the changelog entry, so every fix ships as a version Claude Code will pick up.
+- Merges that change the version are tagged `v<version>` with a GitHub release, so admins can pin a release with `ref`.
+- Admin kit: the managed marketplace entry turns on `autoUpdate`; admin/README explains following patch releases versus pinning a tag.
+
+## 1.1.0 — 2026-12-17
+
+### Security fixes
+
+Fixes for Vercel's scans of 1.0.0. Ten new tests, each failing before its fix, include randomised checks against real bash word splitting.
+
+- Redaction now splits a command into arguments the way the shell does (quotes, escapes, line continuations) and masks per argument, before the older pattern table runs. Regex-only masking kept missing quoting edge cases that Vercel's scan found one after another.
+- Redaction: a password with a backslash-escaped quote inside it (`-p"pa\"ss"`) left the part after the quote in the receipt. Quoted values now run to the real closing quote, or to the end of the text if it never closes, and a backslash-newline is joined the way the shell joins it (only after an odd run of backslashes), so a line break inside a password no longer leaves its tail unmasked.
+- Guard: commands longer than 4,096 words skipped any `cd` past that point, so a wildcard could reach Atestra's folder. Commands that long with a wildcard now go to a person.
+- Guard: a `cd` inside a subshell, `$(...)`, `bash -c` or after `||` made the guard assume the wrong folder. It now keeps every folder the command could be in, and asks when a `cd` target can't be known (`cd -`, `cd "$D"`, `popd`) before a destructive wildcard.
+
+### Log delivery
 
 Log delivery: cloud backups, daily reports and a real-time action log, configurable for a whole organization.
 

@@ -36,6 +36,7 @@ One order goes through and two are denied with reasons. Nothing real is purchase
 - `/atestra:verify` checks every receipt signature and hash link across all sessions.
 - `/atestra:policy` shows the active policy and how to change it.
 - `/atestra:status` shows setup state, the kill switch and the gateway key fingerprint.
+- `/atestra:update` checks whether a newer Atestra release is out and whether its Python packages have known security advisories, and tells you how to update. It only reads; it never updates anything itself.
 - `/atestra:report` shows backup, report and real-time alert health, and queues a report and backup now.
 
 ## Backups, daily reports and real-time alerts
@@ -71,6 +72,9 @@ Edit `policy.json` in the plugin data folder (path shown by `/atestra:policy`). 
 - **Runs, for the MCP tools:** `server/atestra_mcp.py` (stdio MCP server), which starts the gateway (`server/service.py`) and the mock procurement service (`server/downstream.py`) as two local processes on random localhost ports with mutual TLS, and stops them when it exits.
 - **Installs:** at session start, if no suitable Python is found, it creates a venv in the plugin data folder (`${CLAUDE_PLUGIN_DATA}/venv`) and runs `pip install cryptography==51.0.1`, then `pip install "mcp==2.3.0"` for the MCP tools, from PyPI (pypi.org, files.pythonhosted.org). Apart from that, the plugin reaches the network only for backups, reports and alerts you set up (below). The MCP services listen on localhost only.
 - **Stores, locally only:** the MCP gateway's local PKI, registry, receipts and mock orders under `${CLAUDE_PLUGIN_DATA}/server/`; `policy.json`, a gateway receipt-signing key, one agent key per Claude Code session (PEM, file mode 0600), and `atestra.db` (SQLite) holding receipts. Receipts include the tool name, a short summary of its input (the command, file path, URL or query; for other tools, such as MCP tools or the Agent tool, the first 200 characters of its arguments, which can include part of a prompt; tokens, passwords, bearer headers and private keys are masked), the SHA-256 of the full input, and the SHA-256 of the tool's result. Full file contents and tool output are not stored.
+- **Installs:** at session start, if no suitable Python is found, it creates a venv in the plugin data folder (`${CLAUDE_PLUGIN_DATA}/venv`) and runs `pip install cryptography==51.0.1`, then `pip install "mcp==2.3.0"` for the MCP tools, from PyPI (pypi.org, files.pythonhosted.org). Apart from that, the plugin reaches the network only for backups, reports and alerts you set up (below), and for `/atestra:update` when you run it. The MCP services listen on localhost only.
+- **Checks for updates, only when you run `/atestra:update`:** reads the latest version number from raw.githubusercontent.com and asks pypi.org for advisories against the installed `cryptography` and `mcp` versions. It sends no data about you or your receipts.
+- **Stores, locally only:** the MCP gateway's local PKI, registry, receipts and mock orders under `${CLAUDE_PLUGIN_DATA}/server/`; `policy.json`, a gateway receipt-signing key, one agent key per Claude Code session (PEM, file mode 0600), and `atestra.db` (SQLite) holding receipts. Receipts include the tool name, a short summary of its input (the command or file path, with tokens, passwords, bearer headers and private keys masked), the SHA-256 of the full input, and the SHA-256 of the tool's result. Full file contents and tool output are not stored.
 - **Sends:** nothing by default. No telemetry, no accounts, no Atestra servers. If you or your admin turn on backups, reports or the real-time log, Atestra sends receipts and summaries only to the storage, mail server and Slack webhook configured, and records each send as a receipt. Otherwise your audit log leaves your machine only if you export it with `sh scripts/run.sh export`.
 - **Network hosts:** PyPI (`pypi.org`, `files.pythonhosted.org`) for the pinned installs above. Only if you set them up: your S3-compatible storage (`*.amazonaws.com`, `storage.googleapis.com`, `*.r2.cloudflarestorage.com`, `*.backblazeb2.com`, `*.wasabisys.com`, `*.digitaloceanspaces.com`, or the endpoint you enter), your Azure Blob container (`*.blob.core.windows.net`), your Slack webhook (`hooks.slack.com`) and your mail server. These are listed under `network.hosts` in `plugin.json`.
 - **Keeps data:** until you delete it. Claude Code removes the plugin data folder when you uninstall Atestra (unless you pass `--keep-data`).
@@ -83,7 +87,7 @@ Claude Code's managed settings can install Atestra for everyone and stop users f
 
 ```json
 {
-  "extraKnownMarketplaces": { "atestra": { "source": { "source": "github", "repo": "jwhits24/atestra" } } },
+  "extraKnownMarketplaces": { "atestra": { "source": { "source": "github", "repo": "jwhits24/atestra" }, "autoUpdate": true } },
   "enabledPlugins": { "atestra@atestra": true },
   "allowManagedHooksOnly": true
 }
@@ -91,7 +95,22 @@ Claude Code's managed settings can install Atestra for everyone and stop users f
 
 With `allowManagedHooksOnly`, user, project and ordinary plugin hooks are blocked, but hooks from plugins force-enabled in managed `enabledPlugins` still run, so Atestra keeps working and a user's own `disableAllHooks` can't turn it off. Ready-made files, including recommended and strict organisation policies, are in [admin/](admin/README.md). See Claude Code's [settings](https://code.claude.com/docs/en/settings) and [hooks](https://code.claude.com/docs/en/hooks-reference) docs; check your Claude Code version supports these keys before relying on them.
 
+For hundreds of people, don't set permissions by hand: [org mapping](docs/ORG-MAPPING.md) gives each person a role (developer, data, platform, security, business, auditor, contractor, restricted) from your identity provider's groups and attributes, and writes the per-group managed settings that deliver it. Joiners, movers and leavers follow your IdP through SCIM.
+
 To add daily reports, the real-time log and backups for every employee in the same file, see [admin/REPORTING.md](admin/REPORTING.md).
+
+## Updates and patching
+
+Atestra is patched on a daily cycle:
+
+1. **Every day**, a GitHub Actions job ([daily-maintenance.yml](.github/workflows/daily-maintenance.yml)) checks the pinned Python packages against PyPI's security advisories, looks for new releases of them and of Claude Code, and runs the whole test suite against the newest dependencies. Findings go to one tracking issue labelled `maintenance`.
+2. **A scheduled Claude Code session** follows [maintenance/DAILY-ROUTINE.md](maintenance/DAILY-ROUTINE.md): when something needs fixing it moves the pin or makes the fix, bumps the patch version with [maintenance/bump.py](maintenance/bump.py), runs every test, and opens a pull request. It never merges, never weakens a test or a rule, and never adds a dependency or network call.
+3. **A maintainer reviews and merges.** The merge tags a release (`v1.1.1` and so on) and the site rebuilds the plugin zip.
+4. **Your copy updates** the next time Claude Code refreshes the marketplace. Claude Code only updates a plugin when its version changes, so every fix ships as a new patch version.
+
+To get patches on your own machine, turn on auto-update for the `atestra` marketplace under `/plugin` → **Marketplaces**, or run `claude plugin marketplace update atestra` and `claude plugin update atestra@atestra`, then `/reload-plugins`. On the next session start Atestra rebuilds its private venv on the new pins. Run `/atestra:update` at any time to see where you stand.
+
+Admins choose between following patch releases automatically or pinning a release tag and moving it deliberately; see [admin/README.md](admin/README.md#updates).
 
 ## Roadmap
 
