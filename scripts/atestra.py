@@ -61,7 +61,7 @@ def verify(public, payload, signature):
 # are masked before anything is written; the full input is still bound by its SHA-256.
 # A quoted value runs to its closing quote, skipping backslash-escaped quotes inside "...", and to the end
 # of the text if the quote never closes, so no part of a secret is left behind.
-_DQ = r'"(?:[^"\\]|\\.)*(?:"|$)'
+_DQ = r'"(?:[^"\\]|\\[\s\S])*(?:"|$)'
 _SQ = r"'[^']*(?:'|$)"
 _Q = f'(?:{_DQ}|{_SQ})'
 _REDACTIONS = [
@@ -71,7 +71,7 @@ _REDACTIONS = [
     (re.compile(r'(?i)(--(?:password|token|api-key|secret)[= ]\s*)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
     (re.compile(r'\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,}|glpat-[\w-]{20,}|AIza[\w-]{30,})'), '[REDACTED]'),
     (re.compile(r'(://[^/\s:@]+:)[^@\s]+@'), r'\1[REDACTED]@'),
-    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)"(?:[^":\\]|\\.)*:)(?:[^"\\]|\\.)*'), r'\1[REDACTED]'),
+    (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)"(?:[^":\\]|\\[\s\S])*:)(?:[^"\\]|\\[\s\S])*'), r'\1[REDACTED]'),
     (re.compile(r"(\s(?:-u\s*|--user[= ]\s*)'[^':]*:)[^']*"), r'\1[REDACTED]'),
     (re.compile(r'(\s(?:-u\s*|--user[= ]\s*)["\']?[^\s:"\']+:)(?:' + _Q + r'|[^\s"\']+["\']?)'), r'\1[REDACTED]'),
     (re.compile(r'(\b(?:mysql\w*|mariadb\w*)\b[^|;&\n]*?\s-p)(?!\s)(?:' + _Q + r'|\S+)'), r'\1[REDACTED]'),
@@ -80,7 +80,9 @@ _REDACTIONS = [
 ]
 
 def redact(text):
-    text = str(text)
+    # The shell joins a backslash-newline into one word, so join it here too before masking:
+    # otherwise the part of a password after the line break is left in the receipt.
+    text = re.sub(r'\\\r?\n', '', str(text))
     for pattern, repl in _REDACTIONS: text = pattern.sub(repl, text)
     return text
 

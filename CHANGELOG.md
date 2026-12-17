@@ -2,9 +2,9 @@
 
 ## 1.0.1 — 2026-12-17
 
-Fixes three medium findings from Vercel's security scan of 1.0.0. Four new tests, each failing on 1.0.0 (61 tests in `tests/` plus 3 MCP end-to-end tests).
+Fixes three medium findings from Vercel's security scan of 1.0.0. Five new tests, each failing before its fix (62 tests in `tests/` plus 3 MCP end-to-end tests).
 
-- Redaction: a password with a backslash-escaped quote inside it (`-p"pa\"ss"`) left the part after the quote in the receipt. Quoted values now run to the real closing quote, or to the end of the text if it never closes.
+- Redaction: a password with a backslash-escaped quote inside it (`-p"pa\"ss"`) left the part after the quote in the receipt. Quoted values now run to the real closing quote, or to the end of the text if it never closes, and a backslash-newline is joined the way the shell joins it, so a line break inside a password no longer leaves its tail unmasked.
 - Guard: commands longer than 4,096 words skipped any `cd` past that point, so a wildcard could reach Atestra's folder. Commands that long with a wildcard now go to a person.
 - Guard: a `cd` inside a subshell, `$(...)`, `bash -c` or after `||` made the guard assume the wrong folder. It now keeps every folder the command could be in, and asks when a `cd` target can't be known (`cd -`, `cd "$D"`, `popd`) before a destructive wildcard.
 

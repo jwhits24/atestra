@@ -381,6 +381,11 @@ class VercelSecurityFindings(Base):
                   'token="never closed LEAK']:
             self.assertNotIn('LEAK', A.redact(t), t)
 
+    def test_line_continuations_do_not_leak_secret_suffix(self):
+        for t in ['mysql -p"pa\\\nssLEAK" db', 'curl --password pa\\\nssLEAK x', 'export PASSWORD=ab\\\ncdLEAK',
+                  'curl -u "bob:p\\\nwLEAK" h', 'sshpass -p ab\\\nLEAK ssh h', 'token="a\\\r\nLEAK"']:
+            self.assertNotIn('LEAK', A.redact(t), repr(t))
+
 class LauncherIgnoresProjectModules(unittest.TestCase):
     """A repository must not be able to run code through the launcher's Python probes."""
     def test_planted_modules_in_project_are_not_imported(self):
