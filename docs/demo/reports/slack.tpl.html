@@ -1,0 +1,46 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;width:1000px;height:600px;font:14px/1.45 Inter,sans-serif;background:#eef0f3;overflow:hidden}
+.cap{height:30px;background:#0f2a47;color:#cfe3f5;font-size:12.5px;display:flex;align-items:center;justify-content:center;letter-spacing:.01em}
+.wrap{display:grid;grid-template-columns:400px 1fr;height:570px}
+.term{background:#0d1624;color:#d5dceb;font:12.5px/1.55 'JetBrains Mono',monospace;padding:14px 16px;overflow:hidden;display:flex;flex-direction:column}
+.term h4{margin:0 0 10px;font:600 12px Inter;color:#8fa3bd;text-transform:none}
+.term .c{display:flex;gap:8px;margin-bottom:6px;opacity:0;transform:translateY(4px);transition:all .2s}
+.term .c.on{opacity:1;transform:none}
+.chip{flex:none;width:44px;text-align:center;border-radius:4px;font-weight:500;font-size:11px;padding:1px 0;height:18px;margin-top:1px}
+.allow{background:#1d4d3a;color:#8ff0c4}.deny{background:#5b1f24;color:#ffb3b3}.ask{background:#5a4512;color:#ffd98a}
+.term .cmd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat{background:#fff;display:flex;flex-direction:column}
+.chan{height:48px;border-bottom:1px solid #e3e6ea;display:flex;align-items:center;padding:0 18px;font-weight:700;font-size:15px;gap:8px}
+.chan small{font-weight:400;color:#667085;font-size:12.5px}
+.feed{flex:1;overflow:hidden;padding:8px 0;display:flex;flex-direction:column;justify-content:flex-end}
+.m{display:flex;gap:10px;padding:6px 18px;opacity:0;max-height:0;transition:opacity .25s}
+.m.on{opacity:1;max-height:600px}.m.new{background:#fff8e1}
+.av{flex:none;width:36px;height:36px;border-radius:8px;background:#2f7a6b;color:#fff;display:grid;place-items:center;font-weight:700}
+.hd{font-weight:700}.hd span{font-weight:400;color:#667085;font-size:12px;margin-left:6px}.hd i{font-style:normal;font-size:10px;font-weight:700;background:#e9ecf0;color:#475467;border-radius:3px;padding:1px 4px;margin-left:6px}
+.tx{white-space:pre-wrap;color:#1d2939;font-size:13.5px}.tx code{font:12px 'JetBrains Mono',monospace;background:#f2f4f7;border:1px solid #e3e6ea;border-radius:3px;padding:0 3px;color:#b42318}
+.DENIED{color:#b42318;font-weight:700}.ASK_HUMAN{color:#a15c07;font-weight:700}
+.note{font-size:12px;color:#667085;padding:6px 18px 10px;border-top:1px solid #f0f2f5}
+</style></head><body>
+<div class="cap">Illustration: real Atestra Slack webhook messages, shown in a generic chat window</div>
+<div class="wrap">
+ <div class="term"><h4>Claude Code session on alex-laptop · tool calls</h4><div id="calls"></div></div>
+ <div class="chat"><div class="chan"># ai-agent-alerts <small>Atestra real-time log</small></div><div class="feed" id="feed"></div>
+ <div class="note">Real-time level: denials and approval requests. The daily report posts to the same channel.</div></div>
+</div>
+<script>
+const D=__DATA__;
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mrk=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*([^*\n]+)\*/g,'<b>$1</b>').replace(/\b(DENIED|ASK_HUMAN)\b/g,'<span class="$1">$1</span>');
+const calls=document.getElementById('calls'),feed=document.getElementById('feed');
+const C=D.calls.map(([d,tool,arg])=>{const e=document.createElement('div');e.className='c';const ch=document.createElement('span');ch.className='chip '+d;ch.textContent=d;const t=document.createElement('span');t.className='cmd';t.textContent=tool+': '+arg.replace('/home/alex/work/acme-billing/','');e.append(ch,t);calls.appendChild(e);return e});
+const M=D.msgs.map(m=>{const e=document.createElement('div');e.className='m';e.innerHTML='<div class="av">A</div><div><div class="hd">Atestra<i>APP</i><span></span></div><div class="tx"></div></div>';e.querySelector('.hd span').textContent=m.t;e.querySelector('.tx').innerHTML=mrk(m.text);feed.appendChild(e);return e});
+// timeline: for each call show it; if not allow, next message appears
+const T=[];let mi=0;
+T.push(()=>900);
+C.forEach((c,i)=>{T.push(()=>{c.classList.add('on');return D.calls[i][0]==='allow'?650:900});
+ if(D.calls[i][0]!=='allow'&&mi<M.length-1){const m=M[mi++];T.push(()=>{M.forEach(x=>x.classList.remove('new'));m.classList.add('on','new');return 1500})}});
+T.push(()=>{M.forEach(x=>x.classList.remove('new'));const m=M[M.length-1];M.forEach(x=>{if(x!==m)x.style.display='none'});m.classList.add('on','new');return 5500});
+window.STEPS=T.length;window.step=i=>T[i]();
+</script></body></html>

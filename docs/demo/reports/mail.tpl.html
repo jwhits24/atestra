@@ -1,0 +1,59 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;width:1000px;height:600px;font:13.5px/1.45 Inter,sans-serif;background:#f4f5f7;overflow:hidden;color:#1d2939}
+.cap{height:30px;background:#0f2a47;color:#cfe3f5;font-size:12.5px;display:flex;align-items:center;justify-content:center}
+.wrap{display:grid;grid-template-columns:340px 1fr;height:570px}
+.list{background:#fff;border-right:1px solid #e3e6ea;overflow:hidden}
+.lh{height:46px;display:flex;align-items:center;padding:0 16px;font-weight:700;font-size:15px;border-bottom:1px solid #e3e6ea;gap:8px}
+.lh small{font-weight:400;color:#667085;font-size:12px}
+.it{padding:10px 16px;border-bottom:1px solid #f0f2f5;display:none}
+.it.on{display:block;animation:in .3s}.it.unread .s{font-weight:700}.it.sel{background:#e8f1fb}
+@keyframes in{from{background:#fff8e1}}
+.it .r{display:flex;justify-content:space-between;font-size:12.5px;color:#475467}.it .r b{color:#1d2939}
+.it .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.it .p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#667085;font-size:12.5px}
+.read{background:#fff;overflow:hidden;position:relative}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:#98a2b3}
+.msg{display:none;height:100%;flex-direction:column}.msg.on{display:flex}
+.mh{padding:16px 22px 10px;border-bottom:1px solid #f0f2f5}
+.mh h2{margin:0 0 8px;font-size:17px;line-height:1.3}
+.mh .f{font-size:12.5px;color:#475467}
+.atts{display:flex;gap:8px;flex-wrap:wrap;padding:10px 22px;border-bottom:1px solid #f0f2f5}
+.att{border:1px solid #d0d5dd;border-radius:8px;padding:5px 10px;font-size:12px;display:flex;gap:6px;align-items:center;transition:all .3s}
+.att.hl{border-color:#2f7a6b;background:#e7f5f1;box-shadow:0 0 0 3px #b9e4d7}
+.att i{font-style:normal;font-weight:700;font-size:10px;color:#fff;background:#667085;border-radius:3px;padding:1px 4px}
+.body{flex:1;overflow:hidden;position:relative}
+.body pre{margin:0;padding:14px 22px 40px;font:12.5px/1.55 'JetBrains Mono',monospace;white-space:pre-wrap;word-break:break-word}
+</style></head><body>
+<div class="cap">Illustration: real Atestra emails (as sent by its SMTP code), shown in a generic mail client</div>
+<div class="wrap">
+ <div class="list"><div class="lh">Inbox <small>security-team@example.com</small></div><div id="items"></div></div>
+ <div class="read"><div class="empty" id="empty">Select a message</div><div id="msgs"></div></div>
+</div>
+<script>
+const D=__DATA__;
+const items=document.getElementById('items'),msgs=document.getElementById('msgs');
+const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const I=[],R=[];
+D.slice().reverse().forEach((m,ri)=>{});
+D.forEach((m,i)=>{
+ const it=mk('div','it unread');const r=mk('div','r');r.append(mk('b','', 'Atestra'),mk('span','',m.t));it.append(r,mk('div','s',m.subject),mk('div','p',m.body.replace(/\s+/g,' ').slice(0,90)));
+ items.prepend(it);I.push(it);
+ const v=mk('div','msg');const h=mk('div','mh');h.append(mk('h2','',m.subject),mk('div','f','From '+m.from+'  ·  To '+m.to+'  ·  '+m.t+' UTC'));v.append(h);
+ if(m.atts.length){const a=mk('div','atts');m.atts.forEach(([n,sz])=>{const x=mk('span','att');x.append(mk('i','',n.split('.').pop().toUpperCase()),mk('span','',n+' · '+Math.max(1,Math.round(sz/1024))+' KB'));a.append(x)});v.append(a)}
+ const b=mk('div','body');b.append(mk('pre','',m.body));v.append(b);msgs.append(v);R.push(v)});
+const T=[()=>800];
+const sel=i=>{I.forEach(x=>x.classList.remove('sel'));R.forEach(x=>x.classList.remove('on'));I[i].classList.add('sel');I[i].classList.remove('unread');R[i].classList.add('on');document.getElementById('empty').style.display='none'};
+const last=D.length-1;
+for(let i=0;i<last;i++)T.push(()=>{I[i].classList.add('on');return 700});
+T.push(()=>{sel(last-1);return 2200});
+T.push(()=>{I[last].classList.add('on');return 1300});
+T.push(()=>{sel(last);return 3800});
+const pre=()=>R[last].querySelector('pre'),bh=()=>R[last].querySelector('.body').clientHeight;
+let y=0;const scrollTo=(target,steps,hold)=>{for(let k=1;k<=steps;k++)T.push(()=>{const tgt=Math.max(0,Math.min(target(),pre().scrollHeight-bh()));const ny=y+(tgt-y)*k/steps;pre().style.transform=`translateY(-${ny}px)`;if(k===steps)y=tgt;return k===steps?hold:70})};
+scrollTo(()=>260,10,3000);
+scrollTo(()=>99999,12,3400);
+T.push(()=>{R[last].querySelectorAll('.att').forEach(a=>a.classList.add('hl'));return 3500});
+window.STEPS=T.length;window.step=i=>T[i]();
+</script></body></html>
