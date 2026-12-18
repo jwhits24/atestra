@@ -1,0 +1,51 @@
+name: CI daily digest
+# One message a day instead of one email per failed run. Lists the CI, Console, CodeQL and Release
+# runs that failed in the last 24 hours as a comment on one issue labelled `ci-digest` (GitHub emails
+# that comment to watchers once). When nothing failed, the issue is closed. To stop the per-run emails,
+# turn off email for Actions at https://github.com/settings/notifications.
+on:
+  schedule:
+    - cron: "7 14 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: "CI daily digest: failed runs"
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Collect failed runs from the last 24 hours
+        run: |
+          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api "repos/$GH_REPO/actions/runs?status=failure&created=>=$since&per_page=100" \
+            --jq '.workflow_runs[] | select(.name != "CI daily digest") | "| \(.name) | `\(.head_branch)` | \(.event) | [\(.created_at)](\(.html_url)) |"' > rows.md
+          n=$(wc -l < rows.md | tr -d ' ')
+          echo "N=$n" >> "$GITHUB_ENV"
+          {
+            echo "**$n failed workflow runs** in the 24 hours before $(date -u '+%F %H:%M') UTC."
+            echo
+            echo "| Workflow | Branch | Trigger | Started |"
+            echo "|---|---|---|---|"
+            head -n 60 rows.md
+            [ "$n" -gt 60 ] && echo && echo "…and $((n - 60)) more in the Actions tab."
+            echo
+            echo "Digest run: $RUN_URL"
+          } > body.md
+          cat body.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment on, open or close the digest issue
+        run: |
+          gh label create ci-digest --color D93F0B --description "Daily summary of failed CI runs" 2>/dev/null || true
+          num=$(gh issue list --label ci-digest --state open --json number,title --jq ".[] | select(.title == env.TITLE) | .number" | head -n1)
+          if [ "$N" -gt 0 ]; then
+            if [ -n "$num" ]; then gh issue comment "$num" --body-file body.md
+            else gh issue create --title "$TITLE" --label ci-digest --body-file body.md; fi
+          elif [ -n "$num" ]; then
+            gh issue close "$num" --comment "No failed runs in the last 24 hours ($(date -u +%F)). $RUN_URL"
+          fi

@@ -536,12 +536,22 @@ _RECURSIVE = re.compile(r'(?i)\b(?:grep|egrep|fgrep)\b[^;&|\n]*\s-(?:\w*[rR]\w*|
 _MANAGED_PATHS = ['/library/application support/claudecode/managed-settings.json', '/library/application support/claudecode/managed-settings.d',
                   '/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-settings.d']
 
+def _path_aliases(p):
+    """Lower-case spellings of one path: as given, with links resolved, and under the home folder as $HOME spells it.
+    A home reached through a link (macOS /var -> /private/var) must not hide a target from a command that names ~."""
+    p = str(p)
+    home, real_home = str(Path.home()).rstrip('/'), str(Path.home().resolve()).rstrip('/')
+    out = {p, os.path.realpath(p)}
+    for q in list(out):
+        if home != real_home and (q == real_home or q.startswith(real_home + '/')): out.add(home + q[len(real_home):])
+    return {q.rstrip('/').lower() or '/' for q in out}
+
 def secret_targets(d):
     """(lower-case absolute path, verdict, reason) for each credential file to keep Claude's tools away from."""
-    out = [(str(d / 'delivery-secrets.json').lower(), 'deny', "touches Atestra's backup and report credentials")]
+    out = [(a, 'deny', "touches Atestra's backup and report credentials") for a in _path_aliases(d / 'delivery-secrets.json')]
     for c in {os.environ.get('CLAUDE_CONFIG_DIR') or '', str(Path.home() / '.claude')}:
-        if c: out.append((str(Path(c).expanduser() / '.credentials.json').lower(), 'deny',
-                          "reads Claude Code's credential store, which holds plugin secrets such as Atestra's report credentials"))
+        if c: out += [(a, 'deny', "reads Claude Code's credential store, which holds plugin secrets such as Atestra's report credentials")
+                      for a in _path_aliases(Path(c).expanduser() / '.credentials.json')]
     if any(k.startswith('CLAUDE_PLUGIN_OPTION_') for k in os.environ):
         out += [(m, 'ask', "reads or changes managed settings, which may hold Atestra's report credentials") for m in _MANAGED_PATHS]
     return out
@@ -621,7 +631,7 @@ def guard(tool, args, d, cwd=None):
                 (deny if verdict == 'deny' else ask).append(reason)
     scopes = _search_scopes(tool, args, cwd)
     if scopes:
-        guarded = [t for t, _, _ in targets] + [str(d).lower()]
+        guarded = [t for t, _, _ in targets] + sorted(_path_aliases(d))
         if any(_covers(sc, t) for sc in scopes for t in guarded):
             ask.append("a recursive search or copy here would also read Atestra's data or credential files")
     if tool in READ_ONLY_TOOLS:

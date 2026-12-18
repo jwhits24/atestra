@@ -1,9 +1,20 @@
 name: CI
+# Runs on pull requests and on main, not on every push to every work branch: each branch push used to
+# run CI twice (push + pull_request) and queue six macOS jobs, which then finished hours later.
+# A newer push to the same pull request cancels the older run. Failures are summed up once a day
+# in one issue by ci-daily-digest.yml.
 on:
   push:
+    branches: [main]
   pull_request:
+  schedule:
+    - cron: "37 5 * * *"   # full macOS matrix once a day
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     strategy:
@@ -11,6 +22,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         python: ["3.10", "3.12", "3.13"]
+        # Pull requests run one macOS job (macOS runners queue for hours); main and the daily run use all three.
+        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"macos-latest","python":"3.10"},{"os":"macos-latest","python":"3.12"}]') || fromJSON('[]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
