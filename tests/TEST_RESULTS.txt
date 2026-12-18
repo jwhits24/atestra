@@ -1,3 +1,7 @@
+Maintenance check 2026-12-18 (Atestra 1.4.2, no version change), Python 3.13, cryptography 51.0.1 and mcp 2.3.0, Claude Code 2.1.352
+tests/: 154 tests OK (1 skipped); server/tests/: 3 OK; maintenance/tests/: 18 OK; sh -n scripts/run.sh OK; claude 2.1.352 plugin validate: Validation passed
+
+---- previous run (1.4.0) ----
 Atestra 1.4.0 test run 2026-12-17T19:37:04Z, Python 3.13, cryptography 51.0.1 and mcp 2.3.0
 tests/: 145 tests OK (1 skipped; 24 new in test_signed_policy.py, signing with the console's own code); server/tests/: 3 OK; maintenance/tests/: 18 OK; console/tests/: 35 OK; sh -n scripts/run.sh OK; claude plugin validate: Validation passed
 
