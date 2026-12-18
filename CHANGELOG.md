@@ -5,6 +5,8 @@
 - Security fixes from Vercel's re-review: the console no longer approves a machine's first key automatically when its backup listing was cut short (a hidden file could be a competing key); URL passwords are masked whole even when the URL follows NAME= or --flag= and its parts are quoted separately. A secret-labelled value that contains a URL (for example a quoted PASSWORD= passphrase) is masked whole.
 ## Unreleased
 
+- CI: runs on pull requests and main only (not every branch push), cancels superseded pull request runs, and runs one macOS job per pull request with the full macOS matrix daily. Failed runs are summed up once a day in a `ci-digest` issue instead of one email per run.
+- The credential guard now also matches paths when the home folder is reached through a link (macOS temp folders under /var -> /private/var), which fixed two macOS-only test failures.
 - Report page: a period that crosses midnight (UTC) now names both dates in its heading, instead of only the start date.
 
 ## 1.4.1 — 2026-12-17
