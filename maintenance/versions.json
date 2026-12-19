@@ -1,4 +1,4 @@
 {
-  "claude_code_tested": "2.1.351",
+  "claude_code_tested": "2.1.353",
   "note": "Last Claude Code release Atestra was validated against (plugin validate + tests). The daily check flags newer releases."
 }
